@@ -39,6 +39,7 @@ public class Organization {
     public Long getId() { return id; }
     public String getName() { return name; }
     public String getEmail() { return email; }
+    public String getPassword() { return password; }
     public String getPhone() { return phone; }
     public String getLogoUrl() { return logoUrl; }
     public String getDescription() { return description; }

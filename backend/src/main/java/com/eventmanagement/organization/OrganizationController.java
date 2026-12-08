@@ -9,8 +9,17 @@ import org.springframework.web.bind.annotation.*;
 @RequestMapping("/api/organizations")
 public class OrganizationController {
     private final OrganizationService service;
+    private final LoginService loginService;
 
-    public OrganizationController(OrganizationService service) { this.service = service; }
+    public OrganizationController(OrganizationService service, LoginService loginService) {
+        this.service = service;
+        this.loginService = loginService;
+    }
+
+    @PostMapping("/login")
+    public LoginResponse login(@Valid @RequestBody LoginRequest request) {
+        return loginService.login(request);
+    }
 
     @PostMapping("/register")
     public ResponseEntity<OrganizationResponse> register(@Valid @RequestBody RegistrationRequest request) {
