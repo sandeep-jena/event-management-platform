@@ -34,7 +34,7 @@ class EventCreationTest {
     @Configuration
     @EnableWebMvc
     @org.springframework.security.config.annotation.web.configuration.EnableWebSecurity
-    @Import({SecurityConfig.class, EventController.class, EventService.class,
+    @Import({SecurityConfig.class, EventController.class, EventService.class, PublicEventController.class,
         com.eventmanagement.registrationform.RegistrationFormController.class,
         com.eventmanagement.registrationform.RegistrationFormService.class,
         com.eventmanagement.ApiExceptionHandler.class,
@@ -74,6 +74,50 @@ class EventCreationTest {
             .expiresAt(Instant.now().plusSeconds(60)).build();
         return context.getBean(JwtEncoder.class).encode(JwtEncoderParameters.from(
             JwsHeader.with(MacAlgorithm.HS256).build(), claims)).getTokenValue();
+    }
+
+    @Test
+    void ownerPublishesAndUnpublishesWithPublicSlugAccess() throws Exception {
+        var event = new Event(null, "Tech Fest", "tech-fest", "Details", "Technology",
+            java.time.LocalDate.of(2027, 6, 1), java.time.LocalTime.of(9, 0), java.time.LocalTime.of(17, 0),
+            null, null, EventMode.ONLINE, null, null, null, null, null, null, null);
+        var page = new com.eventmanagement.landingpage.LandingPage();
+        page.update(new com.eventmanagement.landingpage.LandingPageConfiguration("Welcome", "Intro", null,
+            "#123456", com.eventmanagement.landingpage.FontChoice.SERIF, java.util.List.of(
+                new com.eventmanagement.landingpage.LandingPageConfiguration.Section(
+                    com.eventmanagement.landingpage.SectionType.ABOUT, "Hidden", "Private draft", 0, false))));
+        event.setLandingPage(page);
+        var events = context.getBean(EventRepository.class);
+        when(events.findByIdAndOrganizationId(12L, 7L)).thenReturn(Optional.of(event));
+        when(events.saveAndFlush(event)).thenReturn(event);
+        when(events.findBySlugAndPublishedTrue("tech-fest"))
+            .thenAnswer(invocation -> event.isPublished() ? Optional.of(event) : Optional.empty());
+        mvc.perform(get("/api/public/events/tech-fest")).andExpect(status().isNotFound());
+        mvc.perform(post("/api/events/12/publish").header("Authorization", "Bearer " + token("7")))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.published").value(true));
+        mvc.perform(get("/api/public/events/tech-fest")).andExpect(status().isOk())
+            .andExpect(jsonPath("$.event.name").value("Tech Fest"))
+            .andExpect(jsonPath("$.event.organization").doesNotExist())
+            .andExpect(jsonPath("$.landingPage.heading").value("Welcome"))
+            .andExpect(jsonPath("$.landingPage.sections").isEmpty());
+        mvc.perform(post("/api/events/12/unpublish").header("Authorization", "Bearer " + token("7")))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.published").value(false));
+        mvc.perform(get("/api/public/events/tech-fest")).andExpect(status().isNotFound());
+        mvc.perform(get("/api/public/events/missing")).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void publishingRequiresOwnerAuthenticationAndEssentialDetails() throws Exception {
+        for (String action : java.util.List.of("publish", "unpublish")) {
+            mvc.perform(post("/api/events/12/" + action)).andExpect(status().isUnauthorized());
+            mvc.perform(post("/api/events/12/" + action).header("Authorization", "Bearer " + token("8")))
+                .andExpect(status().isNotFound());
+        }
+        var events = context.getBean(EventRepository.class);
+        when(events.findByIdAndOrganizationId(12L, 7L)).thenReturn(Optional.of(new Event()));
+        mvc.perform(post("/api/events/12/publish").header("Authorization", "Bearer " + token("7")))
+            .andExpect(status().isBadRequest());
+        verify(events, never()).saveAndFlush(any());
     }
 
     private static final String TICKETS = """

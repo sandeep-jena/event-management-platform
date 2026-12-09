@@ -41,6 +41,35 @@ public class EventService {
     }
 
     @Transactional
+    public EventResponse setPublished(Long id, String subject, boolean published) {
+        var event = events.findByIdAndOrganizationId(id, organizationId(subject))
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Event not found"));
+        if (published && (event.getName() == null || event.getName().isBlank()
+                || event.getSlug() == null || event.getSlug().isBlank()
+                || event.getCategory() == null || event.getCategory().isBlank()
+                || event.getEventDate() == null || event.getStartTime() == null || event.getEndTime() == null
+                || !event.getEndTime().isAfter(event.getStartTime()) || event.getMode() == null)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                "Publishing requires name, slug, category, date, mode and valid start/end times");
+        }
+        event.setPublished(published);
+        return EventResponse.from(events.saveAndFlush(event));
+    }
+
+    @Transactional(readOnly = true)
+    public PublicEventResponse getPublishedEvent(String slug) {
+        var event = events.findBySlugAndPublishedTrue(slug)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Event not found"));
+        var page = event.getLandingPage() == null ? null : event.getLandingPage().toResponse();
+        if (page != null) {
+            page = new com.eventmanagement.landingpage.LandingPageConfiguration(page.heading(), page.introduction(),
+                page.highlights(), page.primaryColor(), page.fontChoice(),
+                page.sections().stream().filter(section -> section.visible()).toList());
+        }
+        return new PublicEventResponse(EventResponse.from(event), page);
+    }
+
+    @Transactional
     public EventResponse updateEvent(Long id, CreateEventRequest request, String authenticatedSubject) {
         var event = events.findByIdAndOrganizationId(id, organizationId(authenticatedSubject))
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Event not found"));

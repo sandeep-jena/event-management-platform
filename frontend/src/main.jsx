@@ -4,6 +4,7 @@ import './index.css'
 import LandingPageEditor from './LandingPageEditor'
 import RegistrationFormEditor from './RegistrationFormEditor'
 import TicketCategoryEditor from './TicketCategoryEditor'
+import PublicEventPage from './PublicEventPage'
 import { useState } from 'react'
 
 function App() {
@@ -20,4 +21,7 @@ function App() {
   </>
 }
 
-createRoot(document.getElementById('root')).render(<StrictMode><App /></StrictMode>)
+const publicPath = window.location.pathname.match(/^\/event\/([^/]+)\/?$/)
+createRoot(document.getElementById('root')).render(
+  <StrictMode>{publicPath ? <PublicEventPage slug={publicPath[1]} /> : <App />}</StrictMode>
+)

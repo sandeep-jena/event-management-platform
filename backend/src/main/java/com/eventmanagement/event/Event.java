@@ -177,6 +177,7 @@ public class Event {
     public String getBannerUrl() { return bannerUrl; }
     public Integer getTotalCapacity() { return totalCapacity; }
     public boolean isPublished() { return published; }
+    public void setPublished(boolean published) { this.published = published; }
     public boolean isRegistrationClosed() { return registrationClosed; }
     public Instant getRegistrationStart() { return registrationStart; }
     public Instant getRegistrationEnd() { return registrationEnd; }

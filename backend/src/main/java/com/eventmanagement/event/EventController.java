@@ -43,4 +43,14 @@ public class EventController {
         service.deleteEvent(id, jwt.getSubject());
         return ResponseEntity.noContent().build();
     }
+
+    @PostMapping("/{id}/publish")
+    public EventResponse publish(@PathVariable Long id, @AuthenticationPrincipal Jwt jwt) {
+        return service.setPublished(id, jwt.getSubject(), true);
+    }
+
+    @PostMapping("/{id}/unpublish")
+    public EventResponse unpublish(@PathVariable Long id, @AuthenticationPrincipal Jwt jwt) {
+        return service.setPublished(id, jwt.getSubject(), false);
+    }
 }
