@@ -1,0 +1,76 @@
+package com.eventmanagement.event;
+
+import com.eventmanagement.organization.OrganizationRepository;
+import java.text.Normalizer;
+import java.util.Locale;
+import java.util.List;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+
+@Service
+public class EventService {
+    private final EventRepository events;
+    private final OrganizationRepository organizations;
+
+    public EventService(EventRepository events, OrganizationRepository organizations) {
+        this.events = events;
+        this.organizations = organizations;
+    }
+
+    @Transactional(readOnly = true)
+    public List<EventResponse> listEvents(String authenticatedSubject) {
+        return events.findAllByOrganizationIdOrderByCreatedAtDesc(organizationId(authenticatedSubject))
+            .stream().map(EventResponse::from).toList();
+    }
+
+    @Transactional(readOnly = true)
+    public EventResponse getEvent(Long id, String authenticatedSubject) {
+        return events.findByIdAndOrganizationId(id, organizationId(authenticatedSubject))
+            .map(EventResponse::from)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Event not found"));
+    }
+
+    private Long organizationId(String subject) {
+        try {
+            return Long.valueOf(subject);
+        } catch (NumberFormatException exception) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid organization identity");
+        }
+    }
+
+    @Transactional
+    public EventResponse createEvent(CreateEventRequest request, String authenticatedSubject) {
+        Long organizationId;
+        try {
+            organizationId = Long.valueOf(authenticatedSubject);
+        } catch (NumberFormatException exception) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid organization identity");
+        }
+        var organization = organizations.findById(organizationId)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Organization no longer exists"));
+        if (!request.endTime().isAfter(request.startTime())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "End time must be after start time");
+        }
+        if (request.registrationStart() != null && request.registrationEnd() != null
+                && !request.registrationEnd().isAfter(request.registrationStart())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Registration end must be after registration start");
+        }
+        String base = Normalizer.normalize(request.name(), Normalizer.Form.NFD)
+            .replaceAll("\\p{M}", "").toLowerCase(Locale.ROOT)
+            .replaceAll("[^a-z0-9]+", "-").replaceAll("^-|-$", "");
+        if (base.isEmpty()) base = "event";
+        base = base.substring(0, Math.min(base.length(), 100));
+        String slug = base;
+        int suffix = 2;
+        while (events.existsBySlug(slug)) {
+            slug = base + "-" + suffix++;
+        }
+        var event = new Event(organization, request.name().trim(), slug, request.description(), request.category(),
+            request.eventDate(), request.startTime(), request.endTime(), request.venue(), request.location(),
+            request.mode(), request.organizerName(), request.organizerEmail(), request.organizerPhone(),
+            request.bannerUrl(), request.totalCapacity(), request.registrationStart(), request.registrationEnd());
+        return EventResponse.from(events.saveAndFlush(event));
+    }
+}

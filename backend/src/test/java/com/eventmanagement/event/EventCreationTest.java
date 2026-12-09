@@ -1,0 +1,131 @@
+package com.eventmanagement.event;
+
+import com.eventmanagement.SecurityConfig;
+import com.eventmanagement.organization.*;
+import java.time.Instant;
+import java.util.Optional;
+import org.junit.jupiter.api.*;
+import org.springframework.context.annotation.*;
+import org.springframework.mock.web.MockServletContext;
+import org.springframework.security.oauth2.jwt.*;
+import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
+import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.test.web.servlet.*;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.web.context.support.AnnotationConfigWebApplicationContext;
+import org.springframework.web.servlet.config.annotation.EnableWebMvc;
+import jakarta.servlet.Filter;
+import static org.mockito.Mockito.*;
+import static org.junit.jupiter.api.Assertions.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
+class EventCreationTest {
+    private AnnotationConfigWebApplicationContext context;
+    private MockMvc mvc;
+    private static final String BODY = """
+        {"name":"Tech Fest 2027","category":"Technology","eventDate":"2027-06-01",
+         "startTime":"09:00:00","endTime":"17:00:00","mode":"OFFLINE","organizationId":999}
+        """;
+
+    @Configuration
+    @EnableWebMvc
+    @org.springframework.security.config.annotation.web.configuration.EnableWebSecurity
+    @Import({SecurityConfig.class, EventController.class, EventService.class})
+    static class Config {
+        @Bean EventRepository events() { return mock(EventRepository.class); }
+        @Bean OrganizationRepository organizations() { return mock(OrganizationRepository.class); }
+    }
+
+    @BeforeEach
+    void setup() {
+        context = new AnnotationConfigWebApplicationContext();
+        context.setServletContext(new MockServletContext());
+        context.getEnvironment().getSystemProperties().put("jwt.secret", "test-only-key-for-event-creation-123456789");
+        context.register(Config.class);
+        context.refresh();
+        mvc = MockMvcBuilders.webAppContextSetup(context)
+            .addFilters(context.getBean("springSecurityFilterChain", Filter.class)).build();
+    }
+
+    @AfterEach
+    void close() {
+        context.close();
+        System.clearProperty("jwt.secret");
+    }
+
+    @Test
+    void anonymousCreationIsRejected() throws Exception {
+        mvc.perform(post("/api/events").contentType("application/json").content(BODY))
+            .andExpect(status().isUnauthorized());
+        verifyNoInteractions(context.getBean(EventRepository.class));
+    }
+
+    private String token(String subject) {
+        var claims = JwtClaimsSet.builder().subject(subject).issuedAt(Instant.now())
+            .expiresAt(Instant.now().plusSeconds(60)).build();
+        return context.getBean(JwtEncoder.class).encode(JwtEncoderParameters.from(
+            JwsHeader.with(MacAlgorithm.HS256).build(), claims)).getTokenValue();
+    }
+
+    @Test
+    void anonymousReadsAreRejected() throws Exception {
+        mvc.perform(get("/api/events")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/events/12")).andExpect(status().isUnauthorized());
+        verifyNoInteractions(context.getBean(EventRepository.class));
+    }
+
+    @Test
+    void listingUsesTokenOrganizationAndReturnsEmptyList() throws Exception {
+        mvc.perform(get("/api/events").header("Authorization", "Bearer " + token("7")))
+            .andExpect(status().isOk()).andExpect(content().json("[]"));
+        verify(context.getBean(EventRepository.class)).findAllByOrganizationIdOrderByCreatedAtDesc(7L);
+    }
+
+    @Test
+    void ownedEventCanBeReadButAnotherOrganizationReceives404() throws Exception {
+        var event = mock(Event.class);
+        when(event.getId()).thenReturn(12L);
+        when(event.getName()).thenReturn("Tech Fest");
+        var events = context.getBean(EventRepository.class);
+        when(events.findByIdAndOrganizationId(12L, 7L)).thenReturn(Optional.of(event));
+        when(events.findAllByOrganizationIdOrderByCreatedAtDesc(7L)).thenReturn(java.util.List.of(event));
+        mvc.perform(get("/api/events/12").header("Authorization", "Bearer " + token("7")))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.id").value(12));
+        mvc.perform(get("/api/events").header("Authorization", "Bearer " + token("7")))
+            .andExpect(status().isOk()).andExpect(jsonPath("$[0].id").value(12));
+        mvc.perform(get("/api/events/12").header("Authorization", "Bearer " + token("8")))
+            .andExpect(status().isNotFound());
+        mvc.perform(get("/api/events/999").header("Authorization", "Bearer " + token("7")))
+            .andExpect(status().isNotFound());
+        verify(events).findByIdAndOrganizationId(12L, 8L);
+        verify(events, never()).findById(anyLong());
+    }
+
+    @Test
+    void authenticatedCreationUsesTokenOwnerAndUniqueSlug() throws Exception {
+        var org = new Organization("Example", "org@example.com", "1234567890", "unused", null, null);
+        var organizations = context.getBean(OrganizationRepository.class);
+        var events = context.getBean(EventRepository.class);
+        when(organizations.findById(7L)).thenReturn(Optional.of(org));
+        when(events.existsBySlug("tech-fest-2027")).thenReturn(true);
+        when(events.saveAndFlush(any())).thenAnswer(invocation -> {
+            Event event = invocation.getArgument(0);
+            assertSame(org, event.getOrganization());
+            ReflectionTestUtils.setField(event, "id", 12L);
+            return event;
+        });
+        var claims = JwtClaimsSet.builder().subject("7").issuedAt(Instant.now())
+            .expiresAt(Instant.now().plusSeconds(60)).build();
+        String token = context.getBean(JwtEncoder.class).encode(JwtEncoderParameters.from(
+            JwsHeader.with(MacAlgorithm.HS256).build(), claims)).getTokenValue();
+        mvc.perform(post("/api/events").header("Authorization", "Bearer " + token)
+                .contentType("application/json").content(BODY))
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.slug").value("tech-fest-2027-2"))
+            .andExpect(jsonPath("$.organization").doesNotExist());
+        verify(organizations).findById(7L);
+        verify(organizations, never()).findById(999L);
+    }
+}
