@@ -41,6 +41,28 @@ public class EventService {
     }
 
     @Transactional
+    public EventResponse updateEvent(Long id, CreateEventRequest request, String authenticatedSubject) {
+        var event = events.findByIdAndOrganizationId(id, organizationId(authenticatedSubject))
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Event not found"));
+        if (!request.endTime().isAfter(request.startTime())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "End time must be after start time");
+        }
+        if (request.registrationStart() != null && request.registrationEnd() != null
+                && !request.registrationEnd().isAfter(request.registrationStart())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Registration end must be after registration start");
+        }
+        event.updateDetails(request);
+        return EventResponse.from(events.saveAndFlush(event));
+    }
+
+    @Transactional
+    public void deleteEvent(Long id, String authenticatedSubject) {
+        var event = events.findByIdAndOrganizationId(id, organizationId(authenticatedSubject))
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Event not found"));
+        events.delete(event);
+    }
+
+    @Transactional
     public EventResponse createEvent(CreateEventRequest request, String authenticatedSubject) {
         Long organizationId;
         try {

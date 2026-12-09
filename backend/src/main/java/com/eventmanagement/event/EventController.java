@@ -31,4 +31,16 @@ public class EventController {
         var response = service.createEvent(request, jwt.getSubject());
         return ResponseEntity.created(URI.create("/api/events/" + response.id())).body(response);
     }
+
+    @PutMapping("/{id}")
+    public EventResponse updateEvent(@PathVariable Long id, @Valid @RequestBody CreateEventRequest request,
+                                     @AuthenticationPrincipal Jwt jwt) {
+        return service.updateEvent(id, request, jwt.getSubject());
+    }
+
+    @DeleteMapping("/{id}")
+    public ResponseEntity<Void> deleteEvent(@PathVariable Long id, @AuthenticationPrincipal Jwt jwt) {
+        service.deleteEvent(id, jwt.getSubject());
+        return ResponseEntity.noContent().build();
+    }
 }

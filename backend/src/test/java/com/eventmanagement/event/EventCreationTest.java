@@ -19,6 +19,8 @@ import static org.mockito.Mockito.*;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 class EventCreationTest {
@@ -67,6 +69,50 @@ class EventCreationTest {
             .expiresAt(Instant.now().plusSeconds(60)).build();
         return context.getBean(JwtEncoder.class).encode(JwtEncoderParameters.from(
             JwsHeader.with(MacAlgorithm.HS256).build(), claims)).getTokenValue();
+    }
+
+    @Test
+    void ownerCanUpdateAndDeleteEvent() throws Exception {
+        var event = new Event();
+        ReflectionTestUtils.setField(event, "id", 12L);
+        ReflectionTestUtils.setField(event, "slug", "original-slug");
+        var events = context.getBean(EventRepository.class);
+        when(events.findByIdAndOrganizationId(12L, 7L)).thenReturn(Optional.of(event));
+        when(events.saveAndFlush(event)).thenReturn(event);
+        mvc.perform(put("/api/events/12").header("Authorization", "Bearer " + token("7"))
+                .contentType("application/json").content(BODY))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.name").value("Tech Fest 2027"))
+            .andExpect(jsonPath("$.slug").value("original-slug"));
+        verify(events).saveAndFlush(event);
+        mvc.perform(delete("/api/events/12").header("Authorization", "Bearer " + token("7")))
+            .andExpect(status().isNoContent()).andExpect(content().string(""));
+        verify(events).delete(event);
+    }
+
+    @Test
+    void missingOrUnownedEventsCannotBeUpdatedOrDeleted() throws Exception {
+        for (long id : new long[] {12L, 999L}) {
+            mvc.perform(put("/api/events/" + id).header("Authorization", "Bearer " + token("8"))
+                    .contentType("application/json").content(BODY)).andExpect(status().isNotFound());
+            mvc.perform(delete("/api/events/" + id).header("Authorization", "Bearer " + token("8")))
+                .andExpect(status().isNotFound());
+            verify(context.getBean(EventRepository.class), times(2)).findByIdAndOrganizationId(id, 8L);
+        }
+        verify(context.getBean(EventRepository.class), never()).saveAndFlush(any());
+        verify(context.getBean(EventRepository.class), never()).delete(any(Event.class));
+    }
+
+    @Test
+    void updateRejectsInvalidTimesAndAnonymousWrites() throws Exception {
+        var events = context.getBean(EventRepository.class);
+        when(events.findByIdAndOrganizationId(12L, 7L)).thenReturn(Optional.of(new Event()));
+        mvc.perform(put("/api/events/12").header("Authorization", "Bearer " + token("7"))
+                .contentType("application/json").content(BODY.replace("17:00:00", "08:00:00")))
+            .andExpect(status().isBadRequest());
+        mvc.perform(put("/api/events/12").contentType("application/json").content(BODY))
+            .andExpect(status().isUnauthorized());
+        mvc.perform(delete("/api/events/12")).andExpect(status().isUnauthorized());
+        verify(events, never()).saveAndFlush(any());
     }
 
     @Test

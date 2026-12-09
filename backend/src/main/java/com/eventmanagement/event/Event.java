@@ -118,6 +118,25 @@ public class Event {
         createdAt = Instant.now();
     }
 
+    public void updateDetails(CreateEventRequest request) {
+        name = request.name().trim();
+        description = request.description();
+        category = request.category();
+        eventDate = request.eventDate();
+        startTime = request.startTime();
+        endTime = request.endTime();
+        venue = request.venue();
+        location = request.location();
+        mode = request.mode();
+        organizerName = request.organizerName();
+        organizerEmail = request.organizerEmail();
+        organizerPhone = request.organizerPhone();
+        bannerUrl = request.bannerUrl();
+        totalCapacity = request.totalCapacity();
+        registrationStart = request.registrationStart();
+        registrationEnd = request.registrationEnd();
+    }
+
     public Long getId() { return id; }
     public Organization getOrganization() { return organization; }
     public String getName() { return name; }
