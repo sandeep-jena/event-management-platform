@@ -34,7 +34,10 @@ class EventCreationTest {
     @Configuration
     @EnableWebMvc
     @org.springframework.security.config.annotation.web.configuration.EnableWebSecurity
-    @Import({SecurityConfig.class, EventController.class, EventService.class})
+    @Import({SecurityConfig.class, EventController.class, EventService.class,
+        com.eventmanagement.registrationform.RegistrationFormController.class,
+        com.eventmanagement.registrationform.RegistrationFormService.class,
+        com.eventmanagement.ApiExceptionHandler.class})
     static class Config {
         @Bean EventRepository events() { return mock(EventRepository.class); }
         @Bean OrganizationRepository organizations() { return mock(OrganizationRepository.class); }
@@ -69,6 +72,55 @@ class EventCreationTest {
             .expiresAt(Instant.now().plusSeconds(60)).build();
         return context.getBean(JwtEncoder.class).encode(JwtEncoderParameters.from(
             JwsHeader.with(MacAlgorithm.HS256).build(), claims)).getTokenValue();
+    }
+
+    private static final String FORM = """
+        {"fields":[{"id":"meal","label":"Meal","fieldType":"DROPDOWN","required":true,
+        "displayOrder":0,"options":["Vegetarian","Other"]}]}
+        """;
+
+    @Test
+    void registrationFormSavesRetrievesAndRemovesFields() throws Exception {
+        var event = new Event();
+        var events = context.getBean(EventRepository.class);
+        when(events.findByIdAndOrganizationId(12L, 7L)).thenReturn(Optional.of(event));
+        String path = "/api/events/12/registration-form";
+        String auth = "Bearer " + token("7");
+        mvc.perform(put(path).header("Authorization", auth).contentType("application/json").content(FORM))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.fields[0].id").value("meal"));
+        mvc.perform(get(path).header("Authorization", auth))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.fields[0].options[0]").value("Vegetarian"));
+        mvc.perform(put(path).header("Authorization", auth).contentType("application/json").content("{\"fields\":[]}"))
+            .andExpect(status().isOk()).andExpect(content().json("{\"fields\":[]}"));
+    }
+
+    @Test
+    void registrationFormRejectsMalformedConfigurations() throws Exception {
+        when(context.getBean(EventRepository.class).findByIdAndOrganizationId(12L, 7L))
+            .thenReturn(Optional.of(new Event()));
+        String field = "{\"id\":\"x\",\"label\":\"X\",\"fieldType\":\"TEXT\",\"required\":false,\"displayOrder\":0,\"options\":[]}";
+        for (String body : java.util.List.of(
+                FORM.replace("Meal", " "), FORM.replace("DROPDOWN", "UNKNOWN"),
+                FORM.replace("[\"Vegetarian\",\"Other\"]", "[]"),
+                FORM.replace("Other", "Vegetarian"), FORM.replace("DROPDOWN", "TEXT"),
+                FORM.replace("\"displayOrder\":0", "\"displayOrder\":2"),
+                "{\"fields\":[" + field + "," + field + "]}", "{\"fields\":null}")) {
+            mvc.perform(put("/api/events/12/registration-form").header("Authorization", "Bearer " + token("7"))
+                    .contentType("application/json").content(body)).andExpect(status().isBadRequest());
+        }
+        verify(context.getBean(EventRepository.class), never()).saveAndFlush(any());
+    }
+
+    @Test
+    void registrationFormRequiresAuthenticationAndOwner() throws Exception {
+        String path = "/api/events/12/registration-form";
+        mvc.perform(get(path)).andExpect(status().isUnauthorized());
+        mvc.perform(put(path).contentType("application/json").content(FORM)).andExpect(status().isUnauthorized());
+        mvc.perform(get(path).header("Authorization", "Bearer " + token("8"))).andExpect(status().isNotFound());
+        mvc.perform(put(path).header("Authorization", "Bearer " + token("8"))
+                .contentType("application/json").content(FORM)).andExpect(status().isNotFound());
+        verify(context.getBean(EventRepository.class), times(2)).findByIdAndOrganizationId(12L, 8L);
+        verify(context.getBean(EventRepository.class), never()).saveAndFlush(any());
     }
 
     @Test

@@ -10,6 +10,14 @@ import java.time.LocalTime;
 @Entity
 @Table(name = "events", uniqueConstraints = @UniqueConstraint(columnNames = "slug"))
 public class Event {
+    @OneToMany(cascade = CascadeType.ALL, orphanRemoval = true)
+    @JoinColumn(name = "event_id", nullable = false)
+    @OrderBy("displayOrder ASC")
+    private java.util.List<com.eventmanagement.registrationform.RegistrationFormField> registrationFields = new java.util.ArrayList<>();
+
+    public java.util.List<com.eventmanagement.registrationform.RegistrationFormField> getRegistrationFields() {
+        return registrationFields;
+    }
     @OneToOne(fetch = FetchType.LAZY, cascade = CascadeType.ALL, orphanRemoval = true)
     @JoinColumn(name = "landing_page_id", unique = true)
     private com.eventmanagement.landingpage.LandingPage landingPage;
