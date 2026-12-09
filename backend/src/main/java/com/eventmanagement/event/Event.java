@@ -12,6 +12,12 @@ import java.time.LocalTime;
 public class Event {
     @OneToMany(cascade = CascadeType.ALL, orphanRemoval = true)
     @JoinColumn(name = "event_id", nullable = false)
+    @OrderBy("id ASC")
+    private java.util.List<com.eventmanagement.ticket.TicketCategory> tickets = new java.util.ArrayList<>();
+
+    public java.util.List<com.eventmanagement.ticket.TicketCategory> getTickets() { return tickets; }
+    @OneToMany(cascade = CascadeType.ALL, orphanRemoval = true)
+    @JoinColumn(name = "event_id", nullable = false)
     @OrderBy("displayOrder ASC")
     private java.util.List<com.eventmanagement.registrationform.RegistrationFormField> registrationFields = new java.util.ArrayList<>();
 

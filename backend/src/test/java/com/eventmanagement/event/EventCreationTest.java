@@ -37,7 +37,9 @@ class EventCreationTest {
     @Import({SecurityConfig.class, EventController.class, EventService.class,
         com.eventmanagement.registrationform.RegistrationFormController.class,
         com.eventmanagement.registrationform.RegistrationFormService.class,
-        com.eventmanagement.ApiExceptionHandler.class})
+        com.eventmanagement.ApiExceptionHandler.class,
+        com.eventmanagement.ticket.TicketController.class,
+        com.eventmanagement.ticket.TicketService.class})
     static class Config {
         @Bean EventRepository events() { return mock(EventRepository.class); }
         @Bean OrganizationRepository organizations() { return mock(OrganizationRepository.class); }
@@ -72,6 +74,61 @@ class EventCreationTest {
             .expiresAt(Instant.now().plusSeconds(60)).build();
         return context.getBean(JwtEncoder.class).encode(JwtEncoderParameters.from(
             JwsHeader.with(MacAlgorithm.HS256).build(), claims)).getTokenValue();
+    }
+
+    private static final String TICKETS = """
+        {"categories":[{"name":"General","description":"Free entry","capacity":10,"price":0}]}
+        """;
+
+    @Test
+    void ticketsSaveRetrieveAndRetainIds() throws Exception {
+        var event = new Event();
+        ReflectionTestUtils.setField(event, "totalCapacity", 10);
+        var events = context.getBean(EventRepository.class);
+        when(events.findByIdAndOrganizationId(12L, 7L)).thenReturn(Optional.of(event));
+        when(events.saveAndFlush(event)).thenAnswer(invocation -> {
+            ReflectionTestUtils.setField(event.getTickets().getFirst(), "id", 25L);
+            return event;
+        });
+        String path = "/api/events/12/tickets";
+        String auth = "Bearer " + token("7");
+        mvc.perform(put(path).header("Authorization", auth).contentType("application/json").content(TICKETS))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.categories[0].id").value(25))
+            .andExpect(jsonPath("$.categories[0].price").value(0));
+        var original = event.getTickets().getFirst();
+        mvc.perform(put(path).header("Authorization", auth).contentType("application/json")
+                .content(TICKETS.replace("\"name\":", "\"id\":25,\"name\":")))
+            .andExpect(status().isOk());
+        assertSame(original, event.getTickets().getFirst());
+        mvc.perform(get(path).header("Authorization", auth)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.categories[0].capacity").value(10));
+    }
+
+    @Test
+    void ticketsRejectInvalidConfigurations() throws Exception {
+        var event = new Event();
+        ReflectionTestUtils.setField(event, "totalCapacity", 10);
+        var events = context.getBean(EventRepository.class);
+        when(events.findByIdAndOrganizationId(12L, 7L)).thenReturn(Optional.of(event));
+        for (String body : java.util.List.of(TICKETS.replace("10", "0"), TICKETS.replace("10", "-1"),
+                TICKETS.replace("10", "11"), TICKETS.replace("General", " "), TICKETS.replace("\"price\":0", "\"price\":1"),
+                "{\"categories\":[{\"name\":\"VIP\",\"capacity\":1},{\"name\":\" vip \",\"capacity\":1}]}")) {
+            mvc.perform(put("/api/events/12/tickets").header("Authorization", "Bearer " + token("7"))
+                    .contentType("application/json").content(body)).andExpect(status().isBadRequest());
+        }
+        verify(events, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void ticketsRequireAuthenticationAndOwnership() throws Exception {
+        String path = "/api/events/12/tickets";
+        mvc.perform(get(path)).andExpect(status().isUnauthorized());
+        mvc.perform(put(path).contentType("application/json").content(TICKETS)).andExpect(status().isUnauthorized());
+        mvc.perform(get(path).header("Authorization", "Bearer " + token("8"))).andExpect(status().isNotFound());
+        mvc.perform(put(path).header("Authorization", "Bearer " + token("8"))
+                .contentType("application/json").content(TICKETS)).andExpect(status().isNotFound());
+        verify(context.getBean(EventRepository.class), times(2)).findByIdAndOrganizationId(12L, 8L);
+        verify(context.getBean(EventRepository.class), never()).saveAndFlush(any());
     }
 
     private static final String FORM = """

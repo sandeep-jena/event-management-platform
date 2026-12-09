@@ -51,6 +51,10 @@ public class EventService {
                 && !request.registrationEnd().isAfter(request.registrationStart())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Registration end must be after registration start");
         }
+        long allocatedCapacity = event.getTickets().stream().mapToLong(ticket -> ticket.getCapacity()).sum();
+        if (request.totalCapacity() != null && allocatedCapacity > request.totalCapacity()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Event capacity cannot be below ticket capacity");
+        }
         event.updateDetails(request);
         return EventResponse.from(events.saveAndFlush(event));
     }
