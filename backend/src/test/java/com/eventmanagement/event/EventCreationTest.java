@@ -92,9 +92,15 @@ class EventCreationTest {
         when(events.saveAndFlush(event)).thenReturn(event);
         when(events.findBySlugAndPublishedTrue("tech-fest"))
             .thenAnswer(invocation -> event.isPublished() ? Optional.of(event) : Optional.empty());
+        mvc.perform(get("/api/public/events/tech-fest/registration-form")).andExpect(status().isNotFound());
+        mvc.perform(get("/api/public/events/tech-fest/tickets")).andExpect(status().isNotFound());
         mvc.perform(get("/api/public/events/tech-fest")).andExpect(status().isNotFound());
         mvc.perform(post("/api/events/12/publish").header("Authorization", "Bearer " + token("7")))
             .andExpect(status().isOk()).andExpect(jsonPath("$.published").value(true));
+        mvc.perform(get("/api/public/events/tech-fest/registration-form")).andExpect(status().isOk())
+            .andExpect(jsonPath("$.fields").isArray());
+        mvc.perform(get("/api/public/events/tech-fest/tickets")).andExpect(status().isOk())
+            .andExpect(jsonPath("$.categories").isArray());
         mvc.perform(get("/api/public/events/tech-fest")).andExpect(status().isOk())
             .andExpect(jsonPath("$.event.name").value("Tech Fest"))
             .andExpect(jsonPath("$.event.organization").doesNotExist())

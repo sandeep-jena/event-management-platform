@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import ParticipantRegistrationForm from './ParticipantRegistrationForm'
 
 const fonts = { SANS_SERIF: 'sans-serif', SERIF: 'serif', MONOSPACE: 'monospace' }
 
@@ -64,8 +65,7 @@ export default function PublicEventPage({ slug }) {
       </section>)}
       <section className="border-t border-slate-100 bg-slate-50 p-6 sm:p-10" aria-labelledby="registration-heading">
         <h2 id="registration-heading" className="text-2xl font-semibold">Registration</h2>
-        <p id="registration-status" className="my-4 text-slate-600">Registration is coming soon and is not yet available.</p>
-        <button disabled aria-describedby="registration-status">Register — coming soon</button>
+        <ParticipantRegistrationForm key={slug} slug={slug} event={event} />
       </section>
     </article>
   </main>

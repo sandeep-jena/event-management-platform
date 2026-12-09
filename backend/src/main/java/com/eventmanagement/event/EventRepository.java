@@ -13,4 +13,7 @@ public interface EventRepository extends JpaRepository<Event, Long> {
 
     boolean existsBySlug(String slug);
     Optional<Event> findBySlugAndPublishedTrue(String slug);
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @org.springframework.data.jpa.repository.Query("select e from Event e where e.slug = :slug")
+    Optional<Event> findBySlugForRegistration(@org.springframework.data.repository.query.Param("slug") String slug);
 }

@@ -13,4 +13,14 @@ public class PublicEventController {
     public PublicEventResponse get(@PathVariable String slug) {
         return service.getPublishedEvent(slug);
     }
+
+    @GetMapping("/{slug}/registration-form")
+    public com.eventmanagement.registrationform.RegistrationFormConfiguration form(@PathVariable String slug) {
+        return service.getPublicForm(slug);
+    }
+
+    @GetMapping("/{slug}/tickets")
+    public com.eventmanagement.ticket.TicketConfiguration tickets(@PathVariable String slug) {
+        return service.getPublicTickets(slug);
+    }
 }

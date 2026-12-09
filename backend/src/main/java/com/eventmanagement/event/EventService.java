@@ -69,6 +69,21 @@ public class EventService {
         return new PublicEventResponse(EventResponse.from(event), page);
     }
 
+    @Transactional(readOnly = true)
+    public com.eventmanagement.registrationform.RegistrationFormConfiguration getPublicForm(String slug) {
+        var event = events.findBySlugAndPublishedTrue(slug)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Event not found"));
+        return new com.eventmanagement.registrationform.RegistrationFormConfiguration(event.getRegistrationFields()
+            .stream().map(field -> field.toResponse()).toList());
+    }
+
+    @Transactional(readOnly = true)
+    public com.eventmanagement.ticket.TicketConfiguration getPublicTickets(String slug) {
+        var event = events.findBySlugAndPublishedTrue(slug)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Event not found"));
+        return new com.eventmanagement.ticket.TicketConfiguration(event.getTickets().stream().map(ticket -> ticket.toResponse()).toList());
+    }
+
     @Transactional
     public EventResponse updateEvent(Long id, CreateEventRequest request, String authenticatedSubject) {
         var event = events.findByIdAndOrganizationId(id, organizationId(authenticatedSubject))

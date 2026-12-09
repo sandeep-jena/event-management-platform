@@ -40,10 +40,13 @@ public class SecurityConfig {
         return http.csrf(csrf -> csrf.disable())
             .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .authorizeHttpRequests(auth -> auth
+                .dispatcherTypeMatchers(jakarta.servlet.DispatcherType.ERROR).permitAll()
                 .requestMatchers(HttpMethod.POST, "/api/organizations/register").permitAll()
                 .requestMatchers(HttpMethod.POST, "/api/organizations/login").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/health").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/public/events/{slug}").permitAll()
+                .requestMatchers(HttpMethod.GET, "/api/public/events/{slug}/registration-form", "/api/public/events/{slug}/tickets").permitAll()
+                .requestMatchers(HttpMethod.POST, "/api/public/events/{slug}/registrations").permitAll()
                 .anyRequest().authenticated())
             .oauth2ResourceServer(oauth -> oauth.jwt(jwt -> {}))
             .build();
