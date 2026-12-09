@@ -10,6 +10,14 @@ import java.time.LocalTime;
 @Entity
 @Table(name = "events", uniqueConstraints = @UniqueConstraint(columnNames = "slug"))
 public class Event {
+    @OneToOne(fetch = FetchType.LAZY, cascade = CascadeType.ALL, orphanRemoval = true)
+    @JoinColumn(name = "landing_page_id", unique = true)
+    private com.eventmanagement.landingpage.LandingPage landingPage;
+
+    public com.eventmanagement.landingpage.LandingPage getLandingPage() { return landingPage; }
+    public void setLandingPage(com.eventmanagement.landingpage.LandingPage landingPage) {
+        this.landingPage = landingPage;
+    }
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
