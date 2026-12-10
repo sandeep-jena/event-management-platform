@@ -42,4 +42,8 @@ public class ParticipantRegistration {
     }
 
     public String getRegistrationId() { return registrationId; }
+    public String getEmail() { return email; }
+    public TicketCategory getTicketCategory() { return ticketCategory; }
+    public Map<String, List<String>> getAnswers() { return answers; }
+    public Instant getCreatedAt() { return createdAt; }
 }

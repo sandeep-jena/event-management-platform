@@ -39,8 +39,13 @@ class EventCreationTest {
         com.eventmanagement.registrationform.RegistrationFormService.class,
         com.eventmanagement.ApiExceptionHandler.class,
         com.eventmanagement.ticket.TicketController.class,
-        com.eventmanagement.ticket.TicketService.class})
+        com.eventmanagement.ticket.TicketService.class,
+        com.eventmanagement.participant.ParticipantDashboardController.class,
+        com.eventmanagement.participant.ParticipantDashboardService.class})
     static class Config {
+        @Bean com.eventmanagement.participant.ParticipantRegistrationRepository registrations() {
+            return mock(com.eventmanagement.participant.ParticipantRegistrationRepository.class);
+        }
         @Bean EventRepository events() { return mock(EventRepository.class); }
         @Bean OrganizationRepository organizations() { return mock(OrganizationRepository.class); }
     }
@@ -74,6 +79,14 @@ class EventCreationTest {
             .expiresAt(Instant.now().plusSeconds(60)).build();
         return context.getBean(JwtEncoder.class).encode(JwtEncoderParameters.from(
             JwsHeader.with(MacAlgorithm.HS256).build(), claims)).getTokenValue();
+    }
+
+    @Test void participantEndpointsRequireOwnerAndAuthentication() throws Exception {
+        for (String path : java.util.List.of("/api/events/12/participants", "/api/events/12/participants/csv")) {
+            mvc.perform(get(path)).andExpect(status().isUnauthorized());
+            mvc.perform(get(path).header("Authorization", "Bearer " + token("8"))).andExpect(status().isNotFound());
+        }
+        verifyNoInteractions(context.getBean(com.eventmanagement.participant.ParticipantRegistrationRepository.class));
     }
 
     @Test
