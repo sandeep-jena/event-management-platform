@@ -6,6 +6,26 @@ export default function ParticipantsDashboard({ eventId, eventName, token, onUna
   const [ticket, setTicket] = useState('')
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
+  const [fieldLabels, setFieldLabels] = useState({})
+  const [labelsMessage, setLabelsMessage] = useState('')
+
+  useEffect(() => {
+    if (!token || !eventId) return
+    const controller = new AbortController()
+    setFieldLabels({}); setLabelsMessage('Loading answer labels...')
+    fetch(`/api/events/${eventId}/registration-form`, {
+      headers: { Authorization: `Bearer ${token}` }, signal: controller.signal,
+    }).then(async response => {
+      if (response.status === 401) { onUnauthorized(); return }
+      if (!response.ok) throw new Error('Could not load field labels.')
+      const form = await response.json()
+      setFieldLabels(Object.fromEntries(form.fields.map(field => [field.id, field.label])))
+      setLabelsMessage('')
+    }).catch(failure => {
+      if (failure.name !== 'AbortError') setLabelsMessage('Field labels are unavailable. Answers are shown with generic labels.')
+    })
+    return () => controller.abort()
+  }, [eventId, token, onUnauthorized])
 
   useEffect(() => {
     if (!token || !eventId) return
@@ -66,6 +86,7 @@ export default function ParticipantsDashboard({ eventId, eventName, token, onUna
       </fieldset>
     </form>
     {error && <p role="alert" className="mb-4 rounded bg-red-50 p-3 text-red-800">{error}</p>}
+    {labelsMessage && <p className="mb-4 text-sm text-slate-500">{labelsMessage}</p>}
     {busy && <p role="status">{busy === 'export' ? 'Preparing CSV...' : 'Loading participants...'}</p>}
     {data && <>
       <section className="mb-6 rounded-xl border border-slate-200 bg-white p-5">
@@ -80,7 +101,15 @@ export default function ParticipantsDashboard({ eventId, eventName, token, onUna
           <tbody>{data.participants.map(item => <tr key={item.registrationId}>
             <td className="border-b p-4">{item.email}</td><td className="border-b p-4">{item.ticketCategoryName}</td>
             <td className="break-all border-b p-4">{item.registrationId}</td><td className="whitespace-nowrap border-b p-4">{new Date(item.createdAt).toLocaleString()}</td>
-            <td className="border-b p-4"><details><summary>View answers</summary>{Object.entries(item.answers || {}).map(([id, answers]) => <p key={id} className="mt-2 break-words">{id}: {answers.join(', ')}</p>)}</details></td>
+            <td className="border-b p-4"><details><summary>View answers</summary>
+              {!Object.keys(item.answers || {}).length && <p className="mt-2 text-slate-500">No answers submitted.</p>}
+              <dl>{Object.entries(item.answers || {}).map(([id, answers], index) => <div key={id} className="mt-3 break-words">
+                <dt className="font-semibold">{fieldLabels[id]?.trim() || `Unlabelled field ${index + 1}`}</dt>
+                <dd>{answers.length > 1
+                  ? <ul className="list-disc space-y-1 pl-5">{answers.map((answer, answerIndex) => <li key={answerIndex} className="whitespace-pre-wrap">{answer}</li>)}</ul>
+                  : <span className="whitespace-pre-wrap">{answers[0] || 'No answer'}</span>}</dd>
+              </div>)}</dl>
+            </details></td>
           </tr>)}</tbody>
         </table></div>}
     </>}
