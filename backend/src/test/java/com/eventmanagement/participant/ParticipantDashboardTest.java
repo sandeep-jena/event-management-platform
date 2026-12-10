@@ -44,4 +44,38 @@ class ParticipantDashboardTest {
         assertEquals(404, assertThrows(ResponseStatusException.class, () -> service.csv(1L, "8", null, null)).getStatusCode().value());
         verifyNoInteractions(registrations);
     }
+
+    @Test void csvUsesUniqueReadableLabelsAndKeepsAnswerMapping() {
+        var event = mock(Event.class);
+        when(event.getId()).thenReturn(1L);
+        when(events.findByIdAndOrganizationId(1L, 7L)).thenReturn(Optional.of(event));
+        var ticket = new TicketCategory();
+        ticket.update(new TicketConfiguration.Category(null, "General", null, 10, null));
+        ReflectionTestUtils.setField(ticket, "id", 2L);
+        when(event.getTickets()).thenReturn(List.of(ticket));
+        var labels = List.of("Full Name", "Full Name", "Full Name (2)", "Email", "Café, \"choice\"");
+        var fields = new ArrayList<com.eventmanagement.registrationform.RegistrationFormField>();
+        var answers = new LinkedHashMap<String, List<String>>();
+        for (int index = 0; index < labels.size(); index++) {
+            String id = UUID.randomUUID().toString();
+            fields.add(new com.eventmanagement.registrationform.RegistrationFormField(
+                new com.eventmanagement.registrationform.RegistrationFormConfiguration.Field(id, labels.get(index),
+                    com.eventmanagement.registrationform.FieldType.TEXT, false, index, List.of())));
+            answers.put(id, List.of("Answer " + index));
+        }
+        when(event.getRegistrationFields()).thenReturn(fields);
+        var participant = new ParticipantRegistration(event, ticket,
+            new RegistrationRequest(2L, "visitor@example.com", answers));
+        when(registrations.findAllByEventIdOrderByCreatedAtDesc(1L)).thenReturn(List.of(participant));
+        String csv = service.csv(1L, "7", null, null);
+        assertEquals("\"Registration ID\",\"Email\",\"Ticket category\",\"Registered at (UTC)\","
+            + "\"Full Name\",\"Full Name (2)\",\"Full Name (2) (2)\",\"Email (2)\",\"Café, \"\"choice\"\"\"",
+            csv.lines().findFirst().orElseThrow());
+        answers.keySet().forEach(id -> assertFalse(csv.contains(id)));
+        assertTrue(csv.contains("\"Answer 0\",\"Answer 1\",\"Answer 2\",\"Answer 3\",\"Answer 4\""));
+        assertTrue(csv.contains(participant.getRegistrationId()));
+        assertTrue(csv.contains("visitor@example.com"));
+        assertTrue(csv.contains(participant.getCreatedAt().toString()));
+        assertEquals(csv, new String(csv.getBytes(java.nio.charset.StandardCharsets.UTF_8), java.nio.charset.StandardCharsets.UTF_8));
+    }
 }

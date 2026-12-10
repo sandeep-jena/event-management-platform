@@ -52,7 +52,16 @@ public class ParticipantDashboardService {
         var fields = event.getRegistrationFields().stream().map(field -> field.toResponse())
             .sorted(Comparator.comparing(field -> field.displayOrder())).toList();
         var header = new ArrayList<>(List.of("Registration ID", "Email", "Ticket category", "Registered at (UTC)"));
-        fields.forEach(field -> header.add(field.label() + " [" + field.id() + "]"));
+        Set<String> usedHeaders = new HashSet<>(header);
+        for (var field : fields) {
+            String label = field.label();
+            String column = label;
+            int suffix = 2;
+            while (!usedHeaders.add(column)) {
+                column = label + " (" + suffix++ + ")";
+            }
+            header.add(column);
+        }
         var csv = new StringBuilder(row(header));
         for (var participant : data.participants()) {
             var values = new ArrayList<>(List.of(participant.registrationId(), participant.email(),
