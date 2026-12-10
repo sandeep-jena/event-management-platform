@@ -17,11 +17,14 @@ public class ParticipantRegistrationService {
     private final EventRepository events;
     private final ParticipantRegistrationRepository registrations;
     private final Validator validator;
+    private final org.springframework.context.ApplicationEventPublisher publisher;
 
-    public ParticipantRegistrationService(EventRepository events, ParticipantRegistrationRepository registrations, Validator validator) {
+    public ParticipantRegistrationService(EventRepository events, ParticipantRegistrationRepository registrations, Validator validator,
+        org.springframework.context.ApplicationEventPublisher publisher) {
         this.events = events;
         this.registrations = registrations;
         this.validator = validator;
+        this.publisher = publisher;
     }
 
     @Transactional
@@ -43,6 +46,9 @@ public class ParticipantRegistrationService {
         if (event.getTotalCapacity() != null && registrations.countByEventId(event.getId()) >= event.getTotalCapacity()) conflict("Event is full");
         if (registrations.countByTicketCategoryId(ticket.getId()) >= ticket.getCapacity()) conflict("Ticket category is full");
         var registration = registrations.saveAndFlush(new ParticipantRegistration(event, ticket, request));
+        publisher.publishEvent(new RegistrationEmail(request.email().strip(), event.getName(), event.getEventDate(),
+            event.getStartTime(), event.getEndTime(), event.getVenue(), event.getLocation(), ticket.toResponse().name(),
+            registration.getRegistrationId()));
         return new RegistrationConfirmation(registration.getRegistrationId(), event.getName(), ticket.getId(), ticket.toResponse().name());
     }
 

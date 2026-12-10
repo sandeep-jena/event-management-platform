@@ -16,7 +16,8 @@ class ParticipantRegistrationTest {
     private final EventRepository events = mock(EventRepository.class);
     private final ParticipantRegistrationRepository registrations = mock(ParticipantRegistrationRepository.class);
     private final jakarta.validation.ValidatorFactory factory = Validation.buildDefaultValidatorFactory();
-    private final ParticipantRegistrationService service = new ParticipantRegistrationService(events, registrations, factory.getValidator());
+    private final org.springframework.context.ApplicationEventPublisher publisher = mock(org.springframework.context.ApplicationEventPublisher.class);
+    private final ParticipantRegistrationService service = new ParticipantRegistrationService(events, registrations, factory.getValidator(), publisher);
     private Event event;
     private final RegistrationRequest request = new RegistrationRequest(2L, "visitor@example.com", Map.of("meal", List.of("Veg")));
 
@@ -46,6 +47,8 @@ class ParticipantRegistrationTest {
         var result = service.register("example", request);
         assertDoesNotThrow(() -> UUID.fromString(result.registrationId()));
         assertEquals("General", result.ticketCategoryName());
+        verify(publisher).publishEvent(org.mockito.ArgumentMatchers.argThat((Object published) ->
+            published instanceof RegistrationEmail email && email.registrationId().equals(result.registrationId())));
         var order = inOrder(events, registrations);
         order.verify(events).findBySlugForRegistration("example");
         order.verify(registrations).existsByEventIdAndEmail(1L, request.email());
@@ -76,6 +79,7 @@ class ParticipantRegistrationTest {
         when(registrations.countByTicketCategoryId(2L)).thenReturn(1L); rejected(409, request);
         when(registrations.existsByEventIdAndEmail(1L, request.email())).thenReturn(true); rejected(409, request);
         verify(registrations, never()).saveAndFlush(any());
+        verifyNoInteractions(publisher);
     }
 
     @Test void secondRequestRecountsAndCannotTakeLastSeatAgain() {
