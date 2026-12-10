@@ -42,8 +42,7 @@ export default function PublicEventPage({ slug }) {
       <header className="border-t-8 p-6 sm:p-10" style={{ borderColor: color }}>
         {event.name !== page?.heading && <p className="mb-3 break-words text-lg text-slate-600">{event.name}</p>}
         <h1 className="break-words text-3xl font-bold sm:text-4xl" style={{ color }}>{page?.heading || event.name}</h1>
-        {page?.introduction && <p className="mt-5 whitespace-pre-wrap break-words text-lg">{page.introduction}</p>}
-        {event.description && <p className="mt-5 whitespace-pre-wrap break-words text-slate-700">{event.description}</p>}
+        {event.description && <p className="mt-5 whitespace-pre-wrap break-words text-lg">{event.description}</p>}
         {page?.highlights && <p className="mt-6 whitespace-pre-wrap break-words rounded-lg bg-slate-50 p-5">{page.highlights}</p>}
       </header>
       <section aria-label="Event details" className="border-t border-slate-100 p-6 sm:p-10">

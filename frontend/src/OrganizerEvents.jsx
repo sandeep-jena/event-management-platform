@@ -126,21 +126,21 @@ export default function OrganizerEvents() {
       </div>
       <button onClick={() => { setSelected(null); setCreating(false); setError(''); setMessage('') }}>My events</button>
       <button onClick={() => { setSelected(null); setCreating(true); setSection('edit'); setMessage(''); setError('') }}>Create event</button>
-      <button onClick={() => { setSession(null); setSelected(null); setEvents([]); setCreating(false); setMessage(''); setError('') }}>Log out</button>
+      <button className="logout-action" onClick={() => { setSession(null); setSelected(null); setEvents([]); setCreating(false); setMessage(''); setError('') }}>Log out</button>
     </div>
     {message && <p role="status" className="mx-auto my-4 max-w-7xl">{message}</p>}
     {selected && <div className="mx-auto max-w-7xl px-4 pt-5 sm:px-8">
       <h2 className="mb-3 text-xl font-semibold">Manage {selected.name}</h2>
       <nav aria-label="Manage event" className="workspace-nav flex flex-wrap gap-2">
         {Object.entries({ edit: 'Edit event', landing: 'Landing page', registration: 'Registration form', tickets: 'Tickets', participants: 'Participants' }).map(([key, label]) => <button key={key} aria-pressed={section === key} onClick={() => setSection(key)}>{label}</button>)}
-        <button disabled={busy} onClick={publish}>{busy ? 'Updating...' : selected.published ? 'Unpublish event' : 'Publish event'}</button>
+        <button className={selected.published ? 'unpublish-action' : 'publish-action'} disabled={busy} onClick={publish}>{busy ? 'Updating...' : selected.published ? 'Unpublish event' : 'Publish event'}</button>
         {selected.published && <a className="self-center px-3 text-indigo-700 underline" href={`/event/${selected.slug}`} target="_blank" rel="noreferrer">View public page</a>}
       </nav>
       {error && <p role="alert" className="mt-4">{error}</p>}
     </div>}
     {creating ? <EventForm key="new" token={session.token} onSaved={saved} onUnauthorized={expire} /> : selected ? <>
       <div hidden={section !== 'edit'}><EventForm key={selected.id} event={selected} token={session.token} onSaved={saved} onUnauthorized={expire} /></div>
-      <div hidden={section !== 'landing'}><LandingPageEditor key={selected.id} eventId={selected.id} token={session.token} onUnauthorized={expire} /></div>
+      <div hidden={section !== 'landing'}><LandingPageEditor key={selected.id} eventId={selected.id} eventDescription={selected.description} token={session.token} onUnauthorized={expire} /></div>
       <div hidden={section !== 'registration'}><RegistrationFormEditor key={selected.id} eventId={selected.id} token={session.token} onUnauthorized={expire} /></div>
       <div hidden={section !== 'tickets'}><TicketCategoryEditor key={selected.id} eventId={selected.id} token={session.token} onUnauthorized={expire} /></div>
       <div hidden={section !== 'participants'}><ParticipantsDashboard key={selected.id} eventId={selected.id} eventName={selected.name} token={session.token} onUnauthorized={expire} /></div>

@@ -39,8 +39,11 @@ public class RegistrationEmailSender {
             if (email.endTime() != null) body.append("End time: ").append(email.endTime()).append('\n');
             if (email.venue() != null && !email.venue().isBlank()) body.append("Venue: ").append(email.venue()).append('\n');
             if (email.location() != null && !email.location().isBlank()) body.append("Location: ").append(email.location()).append('\n');
-            body.append("Ticket category: ").append(email.ticketName()).append('\n')
-                .append("Registration ID: ").append(email.registrationId()).append('\n');
+            if (email.ticketName() != null && !email.ticketName().isBlank()
+                    && !"No ticket category".equals(email.ticketName())) {
+                body.append("Ticket category: ").append(email.ticketName()).append('\n');
+            }
+            body.append("Registration ID: ").append(email.registrationId()).append('\n');
             message.setText(body.toString());
             sender.send(message);
         } catch (RuntimeException exception) {

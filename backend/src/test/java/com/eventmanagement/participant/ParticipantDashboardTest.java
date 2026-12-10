@@ -45,6 +45,23 @@ class ParticipantDashboardTest {
         verifyNoInteractions(registrations);
     }
 
+    @Test void ticketlessParticipantsHaveCountsFilterAndCsvLabel() {
+        var event = mock(Event.class);
+        when(event.getId()).thenReturn(1L);
+        when(event.getTickets()).thenReturn(List.of());
+        when(event.getRegistrationFields()).thenReturn(List.of());
+        when(events.findByIdAndOrganizationId(1L, 7L)).thenReturn(Optional.of(event));
+        var participant = new ParticipantRegistration(event, null,
+            new RegistrationRequest(null, "visitor@example.com", Map.of()));
+        when(registrations.findAllByEventIdOrderByCreatedAtDesc(1L)).thenReturn(List.of(participant));
+        var dashboard = service.get(1L, "7", null, 0L);
+        assertEquals(1, dashboard.totalRegistrations());
+        assertEquals(1, dashboard.ticketCounts().getFirst().count());
+        assertEquals("No ticket category", dashboard.participants().getFirst().ticketCategoryName());
+        assertTrue(service.get(1L, "7", null, 2L).participants().isEmpty());
+        assertTrue(service.csv(1L, "7", null, 0L).contains("\"No ticket category\""));
+    }
+
     @Test void csvUsesUniqueReadableLabelsAndKeepsAnswerMapping() {
         var event = mock(Event.class);
         when(event.getId()).thenReturn(1L);

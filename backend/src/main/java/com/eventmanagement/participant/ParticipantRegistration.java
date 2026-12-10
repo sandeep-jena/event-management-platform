@@ -19,8 +19,8 @@ public class ParticipantRegistration {
     @ManyToOne(optional = false, fetch = FetchType.LAZY)
     @JoinColumn(name = "event_id", nullable = false)
     private Event event;
-    @ManyToOne(optional = false, fetch = FetchType.LAZY)
-    @JoinColumn(name = "ticket_category_id", nullable = false)
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "ticket_category_id")
     private TicketCategory ticketCategory;
     @Column(nullable = false)
     private String email;

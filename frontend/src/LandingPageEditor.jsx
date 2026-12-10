@@ -4,7 +4,7 @@ const types = { ABOUT: 'About', SCHEDULE: 'Schedule', SPEAKERS: 'Speakers', SPON
 const fonts = { SANS_SERIF: 'sans-serif', SERIF: 'serif', MONOSPACE: 'monospace' }
 const blank = () => ({ heading: '', introduction: '', highlights: '', primaryColor: '#2563eb', fontChoice: 'SANS_SERIF', sections: [] })
 
-export default function LandingPageEditor({ eventId, token, onUnauthorized }) {
+export default function LandingPageEditor({ eventId, eventDescription, token, onUnauthorized }) {
   const [page, setPage] = useState(blank)
   const [activeEvent, setActiveEvent] = useState(null)
   const [busy, setBusy] = useState('')
@@ -74,7 +74,7 @@ export default function LandingPageEditor({ eventId, token, onUnauthorized }) {
         <fieldset disabled={!!busy} className="space-y-4">
           <legend className="mb-4 text-xl font-semibold">Page settings</legend>
           <label>Heading<input required maxLength={255} value={page.heading} onChange={e => change('heading', e.target.value)} /></label>
-          <label>Introduction<textarea maxLength={2000} value={page.introduction || ''} onChange={e => change('introduction', e.target.value)} /></label>
+          <p className="text-sm text-slate-500">The page uses your Event Description. Update it in Edit event.</p>
           <label>Highlights<textarea maxLength={4000} value={page.highlights || ''} onChange={e => change('highlights', e.target.value)} /></label>
           <div className="grid grid-cols-2 gap-4">
             <label>Primary color<input type="color" value={page.primaryColor} onChange={e => change('primaryColor', e.target.value)} /></label>
@@ -103,7 +103,7 @@ export default function LandingPageEditor({ eventId, token, onUnauthorized }) {
         <article className="overflow-hidden rounded-xl border border-slate-200 bg-white" style={{ fontFamily: fonts[page.fontChoice] }}>
           <header className="border-t-8 p-6" style={{ borderColor: page.primaryColor }}>
             <h2 className="break-words text-3xl font-bold" style={{ color: page.primaryColor }}>{page.heading || 'Your event heading'}</h2>
-            <p className="mt-4 whitespace-pre-wrap break-words">{page.introduction}</p>
+            {eventDescription && <p className="mt-4 whitespace-pre-wrap break-words">{eventDescription}</p>}
             {page.highlights && <p className="mt-4 whitespace-pre-wrap break-words rounded bg-slate-50 p-4">{page.highlights}</p>}
           </header>
           {page.sections.filter(section => section.visible).map((section, index) => <section key={index} className="border-t border-slate-100 p-6">

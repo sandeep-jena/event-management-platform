@@ -58,11 +58,32 @@ class ParticipantRegistrationTest {
     }
 
     @Test void rejectsInvalidAnswersAndTickets() {
+        rejected(400, new RegistrationRequest(null, request.email(), request.answers()));
         rejected(400, new RegistrationRequest(99L, request.email(), request.answers()));
         rejected(400, new RegistrationRequest(2L, request.email(), Map.of()));
         rejected(400, new RegistrationRequest(2L, request.email(), Map.of("meal", List.of("Other"))));
         rejected(400, new RegistrationRequest(2L, request.email(), Map.of("unknown", List.of("x"))));
         assertFalse(factory.getValidator().validate(new RegistrationRequest(2L, "invalid", Map.of())).isEmpty());
+    }
+
+    @Test void ticketlessRegistrationPreservesCapacityDuplicateAndEmailBehavior() {
+        event.getTickets().clear();
+        var ticketless = new RegistrationRequest(null, request.email(), request.answers());
+        assertTrue(factory.getValidator().validate(ticketless).isEmpty());
+        var confirmation = service.register("example", ticketless);
+        assertNull(confirmation.ticketCategoryId());
+        assertEquals("No ticket category", confirmation.ticketCategoryName());
+        verify(registrations, never()).countByTicketCategoryId(any());
+        var captured = org.mockito.ArgumentCaptor.forClass(ParticipantRegistration.class);
+        verify(registrations).saveAndFlush(captured.capture());
+        assertNull(captured.getValue().getTicketCategory());
+        verify(publisher).publishEvent(org.mockito.ArgumentMatchers.argThat((Object published) ->
+            published instanceof RegistrationEmail email && email.ticketName().equals("No ticket category")));
+        rejected(400, request);
+        when(registrations.countByEventId(1L)).thenReturn(1L);
+        rejected(409, ticketless);
+        when(registrations.existsByEventIdAndEmail(1L, request.email())).thenReturn(true);
+        rejected(409, ticketless);
     }
 
     @Test void rejectsUnpublishedAndOutsideWindow() {
@@ -89,10 +110,10 @@ class ParticipantRegistrationTest {
         verify(registrations, times(1)).saveAndFlush(any());
     }
 
-    @Test void phoneNumberLabelRequiresExactlyTenAsciiDigitsAndPreservesUuid() {
+    @Test void mobilePhoneTypeRequiresExactlyTenAsciiDigitsAndPreservesUuid() {
         String id = UUID.randomUUID().toString();
         event.getRegistrationFields().add(new RegistrationFormField(new RegistrationFormConfiguration.Field(
-            id, "Phone Number", FieldType.PHONE, true, 1, List.of())));
+            id, "Mobile", FieldType.PHONE, true, 1, List.of())));
         for (String value : List.of("98765abc10", "987654321", "98765432100", "+9876543210", "９８７６５４３２１０")) {
             var invalid = new RegistrationRequest(2L, request.email(), Map.of("meal", List.of("Veg"), id, List.of(value)));
             var exception = assertThrows(ResponseStatusException.class, () -> service.register("example", invalid));
@@ -102,5 +123,32 @@ class ParticipantRegistrationTest {
         verify(registrations, never()).saveAndFlush(any());
         assertDoesNotThrow(() -> service.register("example", new RegistrationRequest(2L, request.email(),
             Map.of("meal", List.of("Veg"), id, List.of("0123456789")))));
+    }
+
+    @Test void optionalPhoneAllowsMissingOrEmptyButRejectsInvalidNonemptyValues() {
+        String id = UUID.randomUUID().toString();
+        event.getRegistrationFields().add(new RegistrationFormField(new RegistrationFormConfiguration.Field(
+            id, "Contact Number", FieldType.PHONE, false, 1, List.of())));
+        assertDoesNotThrow(() -> service.register("example", request));
+        for (var values : List.of(List.<String>of(), List.of(""), List.of("9876543210"))) {
+            assertDoesNotThrow(() -> service.register("example", new RegistrationRequest(2L, request.email(),
+                Map.of("meal", List.of("Veg"), id, values))));
+        }
+        for (String value : List.of("123", "12345678901", "abcdefghij", "123-456789", " ")) {
+            rejected(400, new RegistrationRequest(2L, request.email(), Map.of("meal", List.of("Veg"), id, List.of(value))));
+        }
+    }
+
+    @Test void requiredPhoneRejectsEmptyAndTextNamedPhoneNumberKeepsTextValidation() {
+        String id = UUID.randomUUID().toString();
+        event.getRegistrationFields().add(new RegistrationFormField(new RegistrationFormConfiguration.Field(
+            id, "Mobile", FieldType.PHONE, true, 1, List.of())));
+        rejected(400, request);
+        rejected(400, new RegistrationRequest(2L, request.email(), Map.of("meal", List.of("Veg"), id, List.of(""))));
+        event.getRegistrationFields().removeLast();
+        event.getRegistrationFields().add(new RegistrationFormField(new RegistrationFormConfiguration.Field(
+            id, "Phone Number", FieldType.TEXT, true, 1, List.of())));
+        assertDoesNotThrow(() -> service.register("example", new RegistrationRequest(2L, request.email(),
+            Map.of("meal", List.of("Veg"), id, List.of("Unrestricted text")))));
     }
 }

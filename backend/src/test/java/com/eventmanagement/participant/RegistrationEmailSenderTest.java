@@ -23,9 +23,25 @@ class RegistrationEmailSenderTest {
         var captured = org.mockito.ArgumentCaptor.forClass(SimpleMailMessage.class);
         verify(mail).send(captured.capture());
         assertEquals("Registration Confirmed - Tech Fest", captured.getValue().getSubject());
+        assertTrue(captured.getValue().getText().contains("Ticket category: General\n"));
         for (String value : new String[]{"participant@example.com", "Tech Fest", "2027-06-01", "09:00", "17:00", "Hall", "Mumbai", "General", "registration-id", "Thank you"}) {
             assertTrue(captured.getValue().getText().contains(value));
         }
+    }
+
+    @Test void ticketlessEmailOmitsTicketLineAndPreservesOtherDetails() {
+        var mail = mock(JavaMailSender.class);
+        var sender = new RegistrationEmailSender(mail, true, "sender@example.com");
+        sender.send(EMAIL);
+        var captured = org.mockito.ArgumentCaptor.forClass(SimpleMailMessage.class);
+        verify(mail).send(captured.capture());
+        String expected = captured.getValue().getText().replace("Ticket category: General\n", "");
+        reset(mail);
+        sender.send(new RegistrationEmail(EMAIL.email(), EMAIL.eventName(), EMAIL.date(), EMAIL.startTime(),
+            EMAIL.endTime(), EMAIL.venue(), EMAIL.location(), "No ticket category", EMAIL.registrationId()));
+        verify(mail).send(captured.capture());
+        assertEquals(expected, captured.getValue().getText());
+        assertFalse(captured.getValue().getText().contains("Ticket category:"));
     }
 
     @Configuration

@@ -34,14 +34,18 @@ public class ParticipantDashboardService {
 
     private ParticipantDashboard dashboard(Event event, String search, Long ticketId) {
         var all = registrations.findAllByEventIdOrderByCreatedAtDesc(event.getId());
-        var counts = all.stream().collect(Collectors.groupingBy(item -> item.getTicketCategory().getId(), Collectors.counting()));
-        var tickets = event.getTickets().stream().map(ticket -> new ParticipantDashboard.TicketCount(
-            ticket.getId(), ticket.toResponse().name(), counts.getOrDefault(ticket.getId(), 0L))).toList();
+        var counts = all.stream().filter(item -> item.getTicketCategory() != null)
+            .collect(Collectors.groupingBy(item -> item.getTicketCategory().getId(), Collectors.counting()));
+        var tickets = new ArrayList<>(event.getTickets().stream().map(ticket -> new ParticipantDashboard.TicketCount(
+            ticket.getId(), ticket.toResponse().name(), counts.getOrDefault(ticket.getId(), 0L))).toList());
+        long ticketless = all.stream().filter(item -> item.getTicketCategory() == null).count();
+        if (ticketless > 0) tickets.add(new ParticipantDashboard.TicketCount(0L, "No ticket category", ticketless));
         String query = search == null ? "" : search.strip().toLowerCase(Locale.ROOT);
         var participants = all.stream().filter(item -> item.getEmail().toLowerCase(Locale.ROOT).contains(query))
-            .filter(item -> ticketId == null || ticketId.equals(item.getTicketCategory().getId()))
+            .filter(item -> ticketId == null || ticketId.equals(item.getTicketCategory() == null ? 0L : item.getTicketCategory().getId()))
             .map(item -> new ParticipantDashboard.Participant(item.getRegistrationId(), item.getEmail(),
-                item.getTicketCategory().getId(), item.getTicketCategory().toResponse().name(), item.getCreatedAt(), item.getAnswers())).toList();
+                item.getTicketCategory() == null ? null : item.getTicketCategory().getId(),
+                item.getTicketCategory() == null ? "No ticket category" : item.getTicketCategory().toResponse().name(), item.getCreatedAt(), item.getAnswers())).toList();
         return new ParticipantDashboard(all.size(), tickets, participants);
     }
 

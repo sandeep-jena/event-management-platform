@@ -37,19 +37,26 @@ public class ParticipantRegistrationService {
                 || (event.getRegistrationEnd() != null && !now.isBefore(event.getRegistrationEnd()))) {
             conflict("Registration is closed or outside its registration window");
         }
-        var ticket = event.getTickets().stream().filter(item -> request.ticketCategoryId().equals(item.getId())).findFirst()
-            .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid ticket category for event"));
+        com.eventmanagement.ticket.TicketCategory ticket = null;
+        if (event.getTickets().isEmpty()) {
+            if (request.ticketCategoryId() != null) invalid("This event has no ticket categories; omit ticketCategoryId");
+        } else {
+            if (request.ticketCategoryId() == null) invalid("Select a ticket category");
+            ticket = event.getTickets().stream().filter(item -> request.ticketCategoryId().equals(item.getId())).findFirst()
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid ticket category for event"));
+        }
         validateAnswers(event.getRegistrationFields().stream().map(RegistrationFormField::toResponse).toList(), request.answers());
         if (registrations.existsByEventIdAndEmail(event.getId(), request.email().strip().toLowerCase(Locale.ROOT))) {
             conflict("This email is already registered for this event");
         }
         if (event.getTotalCapacity() != null && registrations.countByEventId(event.getId()) >= event.getTotalCapacity()) conflict("Event is full");
-        if (registrations.countByTicketCategoryId(ticket.getId()) >= ticket.getCapacity()) conflict("Ticket category is full");
+        if (ticket != null && registrations.countByTicketCategoryId(ticket.getId()) >= ticket.getCapacity()) conflict("Ticket category is full");
+        String ticketName = ticket == null ? "No ticket category" : ticket.toResponse().name();
         var registration = registrations.saveAndFlush(new ParticipantRegistration(event, ticket, request));
         publisher.publishEvent(new RegistrationEmail(request.email().strip(), event.getName(), event.getEventDate(),
-            event.getStartTime(), event.getEndTime(), event.getVenue(), event.getLocation(), ticket.toResponse().name(),
+            event.getStartTime(), event.getEndTime(), event.getVenue(), event.getLocation(), ticketName,
             registration.getRegistrationId()));
-        return new RegistrationConfirmation(registration.getRegistrationId(), event.getName(), ticket.getId(), ticket.toResponse().name());
+        return new RegistrationConfirmation(registration.getRegistrationId(), event.getName(), ticket == null ? null : ticket.getId(), ticketName);
     }
 
     private record EmailValue(@Email String value) {}
@@ -60,8 +67,8 @@ public class ParticipantRegistrationService {
             known.add(field.id());
             var values = answers.getOrDefault(field.id(), List.of());
             boolean empty = values.isEmpty() || values.stream().allMatch(String::isBlank);
-            if (field.label().strip().equalsIgnoreCase("Phone Number")) {
-                if (field.required() || !values.isEmpty()) {
+            if (field.fieldType() == FieldType.PHONE) {
+                if (field.required() || values.stream().anyMatch(value -> !value.isEmpty())) {
                     if (values.size() != 1 || !values.getFirst().matches("[0-9]{10}")) {
                         invalid("Phone number must contain exactly 10 digits.");
                     }
@@ -78,7 +85,7 @@ public class ParticipantRegistrationService {
                         case NUMBER -> new BigDecimal(value);
                         case DATE -> LocalDate.parse(value);
                         case EMAIL -> { if (!validator.validate(new EmailValue(value)).isEmpty()) invalid("Invalid email answer: " + field.id()); }
-                        case PHONE -> { if (!value.matches("[+0-9() .-]{7,25}")) invalid("Invalid phone answer: " + field.id()); }
+                        case PHONE -> { /* Validated above, including required/optional handling. */ }
                         case TEXT -> { }
                     }
                 } catch (NumberFormatException | java.time.format.DateTimeParseException exception) {

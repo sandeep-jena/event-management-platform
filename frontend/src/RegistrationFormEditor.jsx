@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import PhoneInput from './PhoneInput'
 
 const types = ['TEXT', 'EMAIL', 'PHONE', 'NUMBER', 'DROPDOWN', 'RADIO', 'CHECKBOX', 'DATE']
 const choice = type => ['DROPDOWN', 'RADIO', 'CHECKBOX'].includes(type)
@@ -113,6 +114,7 @@ export default function RegistrationFormEditor({ eventId, token, onUnauthorized 
 
 function PreviewField({ field }) {
   const label = `${field.label || 'Untitled field'}${field.required ? ' *' : ''}`
+  if (field.fieldType === 'PHONE') return <label>{label}<PhoneInput required={field.required} /></label>
   if (field.fieldType === 'RADIO' || field.fieldType === 'CHECKBOX') return <fieldset>
     <legend className="mb-2 text-sm font-medium">{label}</legend>
     {field.options.map((option, index) => <label key={index} className="flex items-center gap-2">

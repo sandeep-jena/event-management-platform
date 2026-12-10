@@ -30,6 +30,15 @@ button {
 button:hover:not(:disabled) { background: #f0f3fa; border-color: #aab5cd; }
 button.action { background: #4f46e5; border-color: #4f46e5; color: white; box-shadow: 0 2px 3px #4f46e51a; }
 button.action:hover:not(:disabled) { background: #4338ca; border-color: #4338ca; }
+button.logout-action { background: #fef2f2; color: #b91c1c; border-color: #fecaca; }
+button.logout-action:hover:not(:disabled) { background: #fee2e2; border-color: #fca5a5; }
+.workspace-nav button.publish-action { background: #16a34a; color: white; border-color: #16a34a; }
+.workspace-nav button.publish-action:hover:not(:disabled) { background: #15803d; border-color: #15803d; }
+.workspace-nav button.unpublish-action { background: #fffbeb; color: #92400e; border-color: #fcd34d; }
+.workspace-nav button.unpublish-action:hover:not(:disabled) { background: #fef3c7; border-color: #fbbf24; }
+button.publish-action:focus-visible { outline: 3px solid #166534; outline-offset: 3px; }
+button.unpublish-action:focus-visible { outline: 3px solid #b45309; outline-offset: 3px; }
+button.logout-action:focus-visible { outline: 3px solid #b91c1c; outline-offset: 3px; }
 button:disabled { opacity: 0.5; cursor: not-allowed; }
 :focus-visible { outline: 3px solid #818cf8; outline-offset: 3px; }
 fieldset { min-width: 0; }
