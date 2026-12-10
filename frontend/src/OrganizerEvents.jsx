@@ -1,5 +1,9 @@
 import { useState } from 'react'
 import ParticipantsDashboard from './ParticipantsDashboard'
+import EventForm from './EventForm'
+import LandingPageEditor from './LandingPageEditor'
+import RegistrationFormEditor from './RegistrationFormEditor'
+import TicketCategoryEditor from './TicketCategoryEditor'
 
 export default function OrganizerEvents() {
   const [session, setSession] = useState(null)
@@ -9,9 +13,31 @@ export default function OrganizerEvents() {
   const [selected, setSelected] = useState(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [section, setSection] = useState('edit')
+  const [creating, setCreating] = useState(false)
+  const [message, setMessage] = useState('')
+
+  function saved(event) {
+    setEvents(current => [event, ...current.filter(item => item.id !== event.id)])
+    setSelected(event); setCreating(false); setMessage('Event saved.')
+  }
+
+  async function publish() {
+    setBusy(true); setError(''); setMessage('')
+    try {
+      const response = await fetch(`/api/events/${selected.id}/${selected.published ? 'unpublish' : 'publish'}`, {
+        method: 'POST', headers: { Authorization: `Bearer ${session.token}` },
+      })
+      if (response.status === 401) { expire(); return }
+      const data = await response.json().catch(() => ({}))
+      if (!response.ok) throw new Error(data.error || 'Could not change publication status.')
+      saved(data); setMessage(data.published ? 'Event published.' : 'Event unpublished.')
+    } catch (failure) { setError(failure.message) }
+    finally { setBusy(false) }
+  }
 
   function expire() {
-    setSession(null); setSelected(null); setEvents([])
+    setSession(null); setSelected(null); setEvents([]); setCreating(false); setMessage('')
     setError('Your session has expired. Please log in again.')
   }
 
@@ -42,7 +68,7 @@ export default function OrganizerEvents() {
     finally { setBusy(false) }
   }
 
-  if (!session) return <main className="mx-auto max-w-lg p-4 sm:p-8">
+  if (!session) return <main className="login-page mx-auto max-w-lg p-4 sm:p-8">
     <h1 className="text-3xl font-bold">Organization login</h1>
     <p className="my-4">Log in to view your events and participants.</p>
     {error && <p role="alert" className="my-4 text-red-800">{error}</p>}
@@ -50,7 +76,7 @@ export default function OrganizerEvents() {
       <fieldset disabled={busy} className="space-y-4">
         <label>Email<input required type="email" autoComplete="username" value={email} onChange={e => setEmail(e.target.value)} /></label>
         <label>Password<input required type="password" autoComplete="current-password" value={password} onChange={e => setPassword(e.target.value)} /></label>
-        <button className="action">{busy ? 'Logging in...' : 'Log in'}</button>
+        <button className="action w-full">{busy ? 'Logging in...' : 'Log in'}</button>
       </fieldset>
     </form>
   </main>
@@ -58,18 +84,40 @@ export default function OrganizerEvents() {
   return <>
     <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-3 px-4 pt-6 sm:px-8">
       <span>{session.organization.name}</span>
-      <button onClick={() => { setSelected(null); setError('') }}>My events</button>
-      <button onClick={() => { setSession(null); setSelected(null); setEvents([]); setError('') }}>Log out</button>
+      <button onClick={() => { setSelected(null); setCreating(false); setError(''); setMessage('') }}>My events</button>
+      <button onClick={() => { setSelected(null); setCreating(true); setSection('edit'); setMessage(''); setError('') }}>Create event</button>
+      <button onClick={() => { setSession(null); setSelected(null); setEvents([]); setCreating(false); setMessage(''); setError('') }}>Log out</button>
     </div>
-    {selected ? <ParticipantsDashboard key={selected.id} eventId={selected.id} eventName={selected.name}
-      token={session.token} onUnauthorized={expire} /> : <main className="mx-auto max-w-7xl p-4 sm:p-8">
+    {message && <p role="status" className="mx-auto my-4 max-w-7xl">{message}</p>}
+    {selected && <div className="mx-auto max-w-7xl px-4 pt-5 sm:px-8">
+      <h2 className="mb-3 text-xl font-semibold">Manage {selected.name}</h2>
+      <nav aria-label="Manage event" className="workspace-nav flex flex-wrap gap-2">
+        {Object.entries({ edit: 'Edit event', landing: 'Landing page', registration: 'Registration form', tickets: 'Tickets', participants: 'Participants' }).map(([key, label]) => <button key={key} aria-pressed={section === key} onClick={() => setSection(key)}>{label}</button>)}
+        <button disabled={busy} onClick={publish}>{busy ? 'Updating...' : selected.published ? 'Unpublish event' : 'Publish event'}</button>
+        {selected.published && <a className="self-center px-3 text-indigo-700 underline" href={`/event/${selected.slug}`} target="_blank" rel="noreferrer">View public page</a>}
+      </nav>
+      {error && <p role="alert" className="mt-4">{error}</p>}
+    </div>}
+    {creating ? <EventForm key="new" token={session.token} onSaved={saved} onUnauthorized={expire} /> : selected ? <>
+      <div hidden={section !== 'edit'}><EventForm key={selected.id} event={selected} token={session.token} onSaved={saved} onUnauthorized={expire} /></div>
+      <div hidden={section !== 'landing'}><LandingPageEditor key={selected.id} eventId={selected.id} token={session.token} onUnauthorized={expire} /></div>
+      <div hidden={section !== 'registration'}><RegistrationFormEditor key={selected.id} eventId={selected.id} token={session.token} onUnauthorized={expire} /></div>
+      <div hidden={section !== 'tickets'}><TicketCategoryEditor key={selected.id} eventId={selected.id} token={session.token} onUnauthorized={expire} /></div>
+      <div hidden={section !== 'participants'}><ParticipantsDashboard key={selected.id} eventId={selected.id} eventName={selected.name} token={session.token} onUnauthorized={expire} /></div>
+    </> : <main className="mx-auto max-w-7xl p-4 sm:p-8">
       <h1 className="text-3xl font-bold">My events</h1>
       <button className="my-4" disabled={busy} onClick={refresh}>{busy ? 'Loading...' : 'Refresh events'}</button>
       {error && <p role="alert" className="mb-4 text-red-800">{error}</p>}
       {!busy && !events.length && !error && <p>You have no events yet.</p>}
-      <ul className="grid gap-4 sm:grid-cols-2">{events.map(event => <li key={event.id} className="rounded-xl border bg-white p-5">
-        <h2 className="text-xl font-semibold">{event.name}</h2><p className="my-3">{event.eventDate}</p>
-        <button onClick={() => setSelected(event)}>Participants</button>
+      <ul className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">{events.map(event => <li key={event.id} className="event-card rounded-xl border bg-white p-5">
+        <div className="mb-4 flex items-center justify-between gap-3"><span className="event-date">{event.eventDate}</span><span className={event.published ? 'event-status published' : 'event-status'}>{event.published ? 'Published' : 'Draft'}</span></div>
+        <h2 className="break-words text-xl font-semibold">{event.name}</h2>
+        <p className="mb-6 mt-3 text-sm text-slate-500">{event.mode === 'ONLINE' ? 'Online event' : event.venue || event.location || 'In-person event'}</p>
+        <div className="mt-auto flex flex-wrap gap-2">
+          <button className="action" onClick={() => { setSelected(event); setSection('landing'); setMessage(''); setError('') }}>Manage event</button>
+          <button onClick={() => { setSelected(event); setSection('edit'); setMessage(''); setError('') }}>Edit event</button>
+          <button onClick={() => { setSelected(event); setSection('participants'); setMessage(''); setError('') }}>Participants</button>
+        </div>
       </li>)}</ul>
     </main>}
   </>

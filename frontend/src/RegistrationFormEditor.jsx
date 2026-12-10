@@ -1,12 +1,10 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 
 const types = ['TEXT', 'EMAIL', 'PHONE', 'NUMBER', 'DROPDOWN', 'RADIO', 'CHECKBOX', 'DATE']
 const choice = type => ['DROPDOWN', 'RADIO', 'CHECKBOX'].includes(type)
 const inputTypes = { TEXT: 'text', EMAIL: 'email', PHONE: 'tel', NUMBER: 'number', DATE: 'date' }
 
-export default function RegistrationFormEditor() {
-  const [eventId, setEventId] = useState(new URLSearchParams(location.search).get('eventId') || '')
-  const [token, setToken] = useState('')
+export default function RegistrationFormEditor({ eventId, token, onUnauthorized }) {
   const [activeEvent, setActiveEvent] = useState(null)
   const [fields, setFields] = useState([])
   const [busy, setBusy] = useState('')
@@ -17,14 +15,14 @@ export default function RegistrationFormEditor() {
     const response = await fetch(`/api/events/${id}/registration-form`, {
       ...options, headers: { Authorization: `Bearer ${token.trim()}`, 'Content-Type': 'application/json' },
     })
-    if (response.status === 401) throw new Error('Token is invalid or expired. Enter a current organization login token.')
+    if (response.status === 401) { onUnauthorized(); throw new Error('Please log in again.') }
     if (response.status === 403 || response.status === 404) throw new Error('Event not found or unavailable to your organization.')
     if (!response.ok) throw new Error('Could not save or load the form. Check the configuration and try again.')
     return response.json()
   }
 
   async function load(event) {
-    event.preventDefault()
+    event?.preventDefault()
     setBusy('loading'); setError(''); setMessage(''); setActiveEvent(null)
     try {
       const data = await request(eventId)
@@ -60,6 +58,8 @@ export default function RegistrationFormEditor() {
     finally { setBusy('') }
   }
 
+  useEffect(() => { load() }, [eventId, token])
+
   function update(id, changes) {
     setFields(current => current.map(field => field.id === id ? { ...field, ...changes } : field))
     setMessage('')
@@ -74,13 +74,8 @@ export default function RegistrationFormEditor() {
 
   return <main className="mx-auto max-w-7xl p-4 text-slate-900 sm:p-8">
     <h1 className="text-3xl font-bold">Registration form editor</h1>
-    <form onSubmit={load} className="my-6 grid gap-4 rounded-xl border border-slate-200 bg-white p-5 sm:grid-cols-2">
-      <fieldset disabled={!!busy} className="contents">
-        <label>Event ID<input required pattern="[1-9][0-9]*" value={eventId} onChange={e => { setEventId(e.target.value); setActiveEvent(null) }} /></label>
-        <label>Organization JWT token<input required type="password" autoComplete="off" value={token} onChange={e => { setToken(e.target.value); setActiveEvent(null) }} /></label>
-        <button className="action sm:col-span-2">{busy === 'loading' ? 'Loading...' : 'Open registration form'}</button>
-      </fieldset>
-    </form>
+    {busy === 'loading' && <p role="status">Loading event settings...</p>}
+    {error && !activeEvent && <button type="button" onClick={() => load()}>Retry loading</button>}
     {error && <p role="alert" className="mb-4 rounded bg-red-50 p-3 text-red-800">{error}</p>}
     {message && <p role="status" className="mb-4 rounded bg-blue-50 p-3 text-blue-800">{message}</p>}
     {activeEvent && <div className="grid items-start gap-6 lg:grid-cols-2">

@@ -1,12 +1,10 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 
 const types = { ABOUT: 'About', SCHEDULE: 'Schedule', SPEAKERS: 'Speakers', SPONSORS: 'Sponsors', VENUE: 'Venue', FAQS: 'FAQs', CONTACT: 'Contact' }
 const fonts = { SANS_SERIF: 'sans-serif', SERIF: 'serif', MONOSPACE: 'monospace' }
 const blank = () => ({ heading: '', introduction: '', highlights: '', primaryColor: '#2563eb', fontChoice: 'SANS_SERIF', sections: [] })
 
-export default function LandingPageEditor() {
-  const [eventId, setEventId] = useState(new URLSearchParams(location.search).get('eventId') || '')
-  const [token, setToken] = useState('')
+export default function LandingPageEditor({ eventId, token, onUnauthorized }) {
   const [page, setPage] = useState(blank)
   const [activeEvent, setActiveEvent] = useState(null)
   const [busy, setBusy] = useState('')
@@ -18,12 +16,12 @@ export default function LandingPageEditor() {
     const response = await fetch(`/api/events/${path}`, {
       ...options, headers: { Authorization: `Bearer ${token.trim()}`, 'Content-Type': 'application/json' },
     })
-    if (response.status === 401) throw new Error('Your token is missing, invalid or expired. Enter a current login token.')
+    if (response.status === 401) { onUnauthorized(); throw new Error('Please log in again.') }
     return response
   }
 
   async function load(event) {
-    event.preventDefault()
+    event?.preventDefault()
     setBusy('loading'); setError(''); setMessage(''); setActiveEvent(null)
     try {
       const owned = await request(eventId)
@@ -53,6 +51,8 @@ export default function LandingPageEditor() {
     finally { setBusy('') }
   }
 
+  useEffect(() => { load() }, [eventId, token])
+
   const change = (field, value) => setPage(current => ({ ...current, [field]: value }))
   function sectionChange(index, field, value) {
     change('sections', page.sections.map((section, i) => i === index ? { ...section, [field]: value } : section))
@@ -65,12 +65,8 @@ export default function LandingPageEditor() {
 
   return <main className="mx-auto max-w-7xl p-4 text-slate-900 sm:p-8">
     <h1 className="text-3xl font-bold">Event page editor</h1>
-    <form onSubmit={load} className="my-6 grid gap-4 rounded-xl border border-slate-200 bg-white p-5 sm:grid-cols-2">
-      <label>Event ID<input required pattern="[1-9][0-9]*" value={eventId} onChange={e => { setEventId(e.target.value); setActiveEvent(null) }} /></label>
-      <label>Organization JWT token<input required type="password" autoComplete="off" value={token} onChange={e => { setToken(e.target.value); setActiveEvent(null) }} /></label>
-      <button disabled={!!busy} className="action sm:col-span-2">{busy === 'loading' ? 'Loading…' : 'Open event page'}</button>
-      <p className="text-sm text-slate-500 sm:col-span-2">Use the token returned by organization login. It stays in memory for this session.</p>
-    </form>
+    {busy === 'loading' && <p role="status">Loading event settings...</p>}
+    {error && !activeEvent && <button type="button" onClick={() => load()}>Retry loading</button>}
     {error && <p role="alert" className="mb-4 rounded bg-red-50 p-3 text-red-800">{error}</p>}
     {message && <p role="status" className="mb-4 rounded bg-blue-50 p-3 text-blue-800">{message}</p>}
     {activeEvent && <div className="grid items-start gap-6 lg:grid-cols-2">

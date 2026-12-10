@@ -1,10 +1,8 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 
 const withKeys = categories => categories.map(category => ({ ...category, key: crypto.randomUUID() }))
 
-export default function TicketCategoryEditor() {
-  const [eventId, setEventId] = useState(new URLSearchParams(location.search).get('eventId') || '')
-  const [token, setToken] = useState('')
+export default function TicketCategoryEditor({ eventId, token, onUnauthorized }) {
   const [activeEvent, setActiveEvent] = useState(null)
   const [categories, setCategories] = useState([])
   const [busy, setBusy] = useState('')
@@ -16,14 +14,14 @@ export default function TicketCategoryEditor() {
     const response = await fetch(`/api/events/${path}`, {
       ...options, headers: { Authorization: `Bearer ${token.trim()}`, 'Content-Type': 'application/json' },
     })
-    if (response.status === 401) throw new Error('Token is missing, invalid or expired. Enter a current login token.')
+    if (response.status === 401) { onUnauthorized(); throw new Error('Please log in again.') }
     if (response.status === 403 || response.status === 404) throw new Error('Event not found or unavailable to your organization.')
     if (!response.ok) throw new Error('Could not load or save ticket categories. Check capacities and reload the event if its settings changed.')
     return response.json()
   }
 
   async function load(event) {
-    event.preventDefault()
+    event?.preventDefault()
     setBusy('loading'); setError(''); setMessage(''); setActiveEvent(null)
     try {
       const selected = await request(eventId)
@@ -60,6 +58,8 @@ export default function TicketCategoryEditor() {
     finally { setBusy('') }
   }
 
+  useEffect(() => { load() }, [eventId, token])
+
   function update(key, changes) {
     setCategories(current => current.map(category => category.key === key ? { ...category, ...changes } : category))
     setMessage('')
@@ -67,13 +67,8 @@ export default function TicketCategoryEditor() {
 
   return <main className="mx-auto max-w-7xl p-4 text-slate-900 sm:p-8">
     <h1 className="text-3xl font-bold">Ticket categories</h1>
-    <form onSubmit={load} className="my-6 grid gap-4 rounded-xl border border-slate-200 bg-white p-5 sm:grid-cols-2">
-      <fieldset disabled={!!busy} className="contents">
-        <label>Event ID<input required pattern="[1-9][0-9]*" value={eventId} onChange={e => { setEventId(e.target.value); setActiveEvent(null); setMessage(''); setError('') }} /></label>
-        <label>Organization JWT token<input required type="password" autoComplete="off" value={token} onChange={e => { setToken(e.target.value); setActiveEvent(null); setMessage(''); setError('') }} /></label>
-        <button className="action sm:col-span-2">{busy === 'loading' ? 'Loading...' : 'Open ticket categories'}</button>
-      </fieldset>
-    </form>
+    {busy === 'loading' && <p role="status">Loading event settings...</p>}
+    {error && !activeEvent && <button type="button" onClick={() => load()}>Retry loading</button>}
     {error && <p role="alert" className="mb-4 rounded bg-red-50 p-3 text-red-800">{error}</p>}
     {message && <p role="status" className="mb-4 rounded bg-blue-50 p-3 text-blue-800">{message}</p>}
     {activeEvent && <div className="grid items-start gap-6 lg:grid-cols-3">
