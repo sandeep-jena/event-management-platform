@@ -35,6 +35,11 @@ export default function ParticipantRegistrationForm({ slug, event }) {
   async function submit(e) {
     e.preventDefault(); setError('')
     for (const field of fields) {
+      if (field.label.trim().toLowerCase() === 'phone number'
+          && (field.required || (answers[field.id] || []).length)
+          && !/^[0-9]{10}$/.test((answers[field.id] || [])[0] || '')) {
+        return setError('Phone number must contain exactly 10 digits.')
+      }
       if (field.required && !(answers[field.id] || []).some(value => value.trim())) return setError(`Please answer ${field.label}.`)
     }
     setSaving(true)
@@ -72,6 +77,17 @@ export default function ParticipantRegistrationForm({ slug, event }) {
       {fields.map(field => {
         const label = `${field.label}${field.required ? ' *' : ''}`
         const values = answers[field.id] || []
+        if (field.label.trim().toLowerCase() === 'phone number') return <label key={field.id}>{label}
+          <input type="tel" inputMode="numeric" maxLength={10} pattern="[0-9]{10}" required={field.required}
+            aria-describedby={`phone-help-${field.id}`} value={values[0] || ''}
+            onInvalid={e => e.target.setCustomValidity('Phone number must contain exactly 10 digits.')}
+            onChange={e => {
+              e.target.setCustomValidity('')
+              const value = e.target.value.replace(/[^0-9]/g, '').slice(0, 10)
+              update(field.id, value ? [value] : [])
+            }} />
+          <span id={`phone-help-${field.id}`} className="mt-1 block text-sm font-normal text-slate-500">Phone number must contain exactly 10 digits.</span>
+        </label>
         if (field.fieldType === 'CHECKBOX' || field.fieldType === 'RADIO') return <fieldset key={field.id}>
           <legend className="mb-2 text-sm font-medium">{label}</legend>
           {field.options.map(option => <label key={option} className="flex items-center gap-2">

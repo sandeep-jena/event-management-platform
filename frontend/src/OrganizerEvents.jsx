@@ -115,7 +115,15 @@ export default function OrganizerEvents() {
 
   return <>
     <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-3 px-4 pt-6 sm:px-8">
-      <span>{session.organization.name}</span>
+      <div className="flex min-w-0 max-w-full items-center gap-3 rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-3 max-sm:w-full sm:mr-auto">
+        <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-indigo-100 text-lg font-bold text-indigo-700">
+          {session.organization.name?.trim().charAt(0).toUpperCase() || 'O'}
+        </span>
+        <div className="min-w-0">
+          <p className="text-xs font-semibold tracking-wider text-indigo-600">ORGANIZATION</p>
+          <p className="break-words text-base font-bold text-indigo-950">{session.organization.name}</p>
+        </div>
+      </div>
       <button onClick={() => { setSelected(null); setCreating(false); setError(''); setMessage('') }}>My events</button>
       <button onClick={() => { setSelected(null); setCreating(true); setSection('edit'); setMessage(''); setError('') }}>Create event</button>
       <button onClick={() => { setSession(null); setSelected(null); setEvents([]); setCreating(false); setMessage(''); setError('') }}>Log out</button>

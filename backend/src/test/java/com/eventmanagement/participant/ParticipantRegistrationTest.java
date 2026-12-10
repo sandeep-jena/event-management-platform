@@ -88,4 +88,19 @@ class ParticipantRegistrationTest {
         rejected(409, new RegistrationRequest(2L, "second@example.com", request.answers()));
         verify(registrations, times(1)).saveAndFlush(any());
     }
+
+    @Test void phoneNumberLabelRequiresExactlyTenAsciiDigitsAndPreservesUuid() {
+        String id = UUID.randomUUID().toString();
+        event.getRegistrationFields().add(new RegistrationFormField(new RegistrationFormConfiguration.Field(
+            id, "Phone Number", FieldType.PHONE, true, 1, List.of())));
+        for (String value : List.of("98765abc10", "987654321", "98765432100", "+9876543210", "９８７６５４３２１０")) {
+            var invalid = new RegistrationRequest(2L, request.email(), Map.of("meal", List.of("Veg"), id, List.of(value)));
+            var exception = assertThrows(ResponseStatusException.class, () -> service.register("example", invalid));
+            assertEquals(400, exception.getStatusCode().value());
+            assertEquals("Phone number must contain exactly 10 digits.", exception.getReason());
+        }
+        verify(registrations, never()).saveAndFlush(any());
+        assertDoesNotThrow(() -> service.register("example", new RegistrationRequest(2L, request.email(),
+            Map.of("meal", List.of("Veg"), id, List.of("0123456789")))));
+    }
 }

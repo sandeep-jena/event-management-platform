@@ -60,6 +60,13 @@ public class ParticipantRegistrationService {
             known.add(field.id());
             var values = answers.getOrDefault(field.id(), List.of());
             boolean empty = values.isEmpty() || values.stream().allMatch(String::isBlank);
+            if (field.label().strip().equalsIgnoreCase("Phone Number")) {
+                if (field.required() || !values.isEmpty()) {
+                    if (values.size() != 1 || !values.getFirst().matches("[0-9]{10}")) {
+                        invalid("Phone number must contain exactly 10 digits.");
+                    }
+                }
+            }
             if (field.required() && empty) invalid("Missing required answer: " + field.id());
             if (empty) continue;
             if (field.fieldType() != FieldType.CHECKBOX && values.size() != 1) invalid("Expected one answer: " + field.id());
