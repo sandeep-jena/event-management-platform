@@ -16,6 +16,33 @@ export default function OrganizerEvents() {
   const [section, setSection] = useState('edit')
   const [creating, setCreating] = useState(false)
   const [message, setMessage] = useState('')
+  const [signUp, setSignUp] = useState(false)
+  const [organizationName, setOrganizationName] = useState('')
+  const [phone, setPhone] = useState('')
+
+  function switchAuth() {
+    setSignUp(current => !current); setPassword(''); setError(''); setMessage('')
+  }
+
+  async function register(e) {
+    e.preventDefault(); setError(''); setMessage('')
+    if (!organizationName.trim()) return setError('Organization name cannot be blank.')
+    if (!/^[+0-9() .-]{7,25}$/.test(phone) || !/[0-9]/.test(phone)) return setError('Enter a valid phone number using 7–25 characters.')
+    if (!password.trim() || password.length < 8 || password.length > 72) return setError('Password must contain 8–72 characters.')
+    setBusy(true)
+    try {
+      const response = await fetch('/api/organizations/register', { method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: organizationName.trim(), email: email.trim(), phone, password }) })
+      const data = await response.json().catch(() => ({}))
+      if (!response.ok) throw new Error(response.status === 409 ? 'This email is already registered. Log in or use a different email.'
+        : data.error || 'Could not create your account. Please try again.')
+      setEmail(data.email || email.trim()); setPassword(''); setSignUp(false)
+      setOrganizationName(''); setPhone('')
+      setMessage('Account created successfully. Log in using your new credentials.')
+    } catch (failure) { setError(failure.message) }
+    finally { setBusy(false) }
+  }
 
   function saved(event) {
     setEvents(current => [event, ...current.filter(item => item.id !== event.id)])
@@ -49,7 +76,7 @@ export default function OrganizerEvents() {
   }
 
   async function login(e) {
-    e.preventDefault(); setBusy(true); setError('')
+    e.preventDefault(); setBusy(true); setError(''); setMessage('')
     try {
       const response = await fetch('/api/organizations/login', { method: 'POST',
         headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password }) })
@@ -69,14 +96,19 @@ export default function OrganizerEvents() {
   }
 
   if (!session) return <main className="login-page mx-auto max-w-lg p-4 sm:p-8">
-    <h1 className="text-3xl font-bold">Organization login</h1>
-    <p className="my-4">Log in to view your events and participants.</p>
+    <h1 className="text-3xl font-bold">{signUp ? 'Create organization account' : 'Organization login'}</h1>
+    <p className="my-4">{signUp ? 'Register your organization to start managing events.' : 'Log in to view your events and participants.'}</p>
     {error && <p role="alert" className="my-4 text-red-800">{error}</p>}
-    <form onSubmit={login} className="space-y-4 rounded-xl border bg-white p-5">
+    {message && <p role="status" className="my-4">{message}</p>}
+    <form onSubmit={signUp ? register : login} className="space-y-4 rounded-xl border bg-white p-5">
       <fieldset disabled={busy} className="space-y-4">
-        <label>Email<input required type="email" autoComplete="username" value={email} onChange={e => setEmail(e.target.value)} /></label>
-        <label>Password<input required type="password" autoComplete="current-password" value={password} onChange={e => setPassword(e.target.value)} /></label>
-        <button className="action w-full">{busy ? 'Logging in...' : 'Log in'}</button>
+        {signUp && <label>Organization name<input required maxLength={255} autoComplete="organization" value={organizationName} onChange={e => setOrganizationName(e.target.value)} /></label>}
+        <label>Email<input required type="email" maxLength={255} autoComplete="username" value={email} onChange={e => setEmail(e.target.value)} /></label>
+        {signUp && <label>Phone<input required type="tel" minLength={7} maxLength={25} autoComplete="tel" value={phone} onChange={e => setPhone(e.target.value)} /></label>}
+        <label>Password<input required type="password" minLength={signUp ? 8 : undefined} maxLength={signUp ? 72 : undefined} autoComplete={signUp ? 'new-password' : 'current-password'} value={password} onChange={e => setPassword(e.target.value)} /></label>
+        {signUp && <p className="text-sm text-slate-500">Use 8–72 characters for your password.</p>}
+        <button className="action w-full">{busy ? signUp ? 'Creating account...' : 'Logging in...' : signUp ? 'Create account' : 'Log in'}</button>
+        <button type="button" className="w-full" onClick={switchAuth}>{signUp ? 'Already have an account? Log in' : 'New organization? Create account'}</button>
       </fieldset>
     </form>
   </main>
