@@ -141,10 +141,10 @@ $env:MAIL_PASSWORD = '<your-gmail-app-password>'
 
 ## Test Account
 
-- Email: [demo@example.com](mailto:demo@example.com)
+- Email: demo@example.com
 - Password: Demo@8260
 
-For a fresh local setup, create an organization using the signup page.
+For a fresh local setup, create an organization using the signup page with these credentials.
 
 ## Testing
 
@@ -180,3 +180,9 @@ For a fresh local setup, create an organization using the signup page.
 - Registration start and end times are checked. The editor accepts local time.
 - Submitted answers are checked against the event's form using field IDs.
 - Emails are sent after registration is saved. Failed emails are not retried automatically.
+
+## Demo Video
+
+[Watch the project demo on YouTube](https://youtu.be/odPueEFIf9c)
+
+The video demonstrates the main event creation and registration flow.
